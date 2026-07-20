@@ -1,0 +1,670 @@
+---
+title: "Comparación de familias de modelos de clasificación supervisada sobre un dataset real"
+subtitle: "Regresión Logística (L1/L2), Random Forest y XGBoost sobre el Secondary Mushroom Dataset"
+author: 
+  - name: "Mendoza-Ureche, Rafael"
+    affiliation: "Universidad del Magdalena"
+    email: "rmendozau@unimagdalena.edu.co"
+  - name: "Bustamante-Lozano, Sheimy"
+    email: sheimylozanopb@unimagdalena.edu.co
+    affiliation: "Universidad del Magdalena"
+  - name: "Benavides-Jiménez, Camilo"
+    email: cbenavides@unimagdalena.edu.co
+    affiliation: "Universidad del Magdalena"
+  - name: "Avendaño-Del Castillo, Fransisco"
+    email: franciscoavendanogc@unimagdalena.edu.co
+    affiliation: "Universidad del Magdalena"
+date: today
+date-format: "D [de] MMMM [de] YYYY"
+lang: es-CO
+format:
+  html:
+    page-layout: full
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: true
+    code-summary: "Mostrar código"
+    code-tools: true
+    code-line-numbers: true
+    highlight-style: github
+    df-print: paged
+    fig-height: 5
+    fig-width: 8
+    fig-align: center
+    embed-resources: true
+    css: styles.css
+execute:
+  echo: true
+  warning: false
+  message: false
+jupyter: python3
+bibliography: references.bib
+link-citations: true
+---
+
+## Introducción {#sec-intro}
+
+La elección de un modelo de clasificación supervisada rara vez tiene una respuesta única: cada familia de algoritmos parte de supuestos distintos sobre la relación entre las variables predictoras y la clase objetivo, y esos supuestos determinan tanto su desempeño como su interpretabilidad y su costo computacional. La regresión logística regularizada asume una frontera de decisión lineal en el espacio de los predictores y penaliza la complejidad del modelo mediante restricciones sobre sus coeficientes; los métodos de ensamblado basados en árboles, como Random Forest y XGBoost, en cambio, construyen fronteras de decisión no lineales combinando múltiples reglas de partición simples, sacrificando parte de la interpretabilidad directa a cambio de mayor flexibilidad. Comprender estas diferencias no es un ejercicio teórico aislado: es lo que permite, frente a un problema real, argumentar de forma defendible por qué se elige un modelo sobre otro.
+
+Con ese propósito, este trabajo compara cuatro modelos de clasificación —Regresión Logística con penalización L1, Regresión Logística con penalización L2, Random Forest y XGBoost— entrenados sobre un mismo conjunto de datos, bajo un pipeline de preprocesamiento idéntico y las mismas reglas de validación cruzada y partición de datos. Este diseño garantiza que las diferencias observadas en el desempeño de los modelos sean atribuibles a las propiedades de cada algoritmo, y no a inconsistencias metodológicas en la forma en que fueron entrenados o evaluados.
+
+El objetivo de este trabajo es doble: por un lado, entrenar y ajustar correctamente los cuatro modelos mencionados sobre el *Secondary Mushroom Dataset*, documentando el proceso de selección de hiperparámetros y las decisiones de preprocesamiento tomadas; por otro, evaluar comparativamente su desempeño predictivo (accuracy, precision, recall, F1-score y AUC-ROC), su interpretabilidad (a través de la importancia de variables y la trayectoria de coeficientes) y su costo computacional (tiempos de entrenamiento e inferencia), para finalmente argumentar, con base en evidencia y no en intuición, cuál de estos modelos se recomendaría en un escenario de producción real.
+
+## Descripción de los datos {#sec-dataset}
+
+El presente trabajo utiliza el *Secondary Mushroom Dataset*, disponible públicamente en el UCI Machine Learning Repository [@secondary_mushroom_2023]. Se trata de un conjunto de datos simulado a partir de reglas derivadas de las características físicas descritas para 173 especies de hongos, generado con el propósito de ofrecer un problema de clasificación binaria más grande y con mayor presencia de valores faltantes y variables ruidosas que su predecesor, el clásico *Mushroom Dataset* de 1987.
+
+La variable objetivo (`class`) clasifica cada observación como comestible (*edible*) o venenosa (*poisonous*), lo que constituye un problema de clasificación binaria. El dataset contiene 61 069 observaciones y 20 variables predictoras, entre categóricas (por ejemplo, forma y color del sombrero, tipo de superficie del tallo, hábitat y estación) y numéricas (por ejemplo, diámetro del sombrero, altura y ancho del tallo), lo que lo hace apropiado para construir un pipeline de preprocesamiento que combine codificación de variables categóricas y estandarización de variables numéricas. Varias de las columnas categóricas presentan valores faltantes de forma nativa, lo cual será documentado y tratado explícitamente en la sección del pipeline común (@sec-pipeline).
+
+*(En la sección de EDA, @sec-eda, se profundizará en la distribución de cada variable y en el balance de clases del target.)*
+
+## Importación de librerías y datos {#sec-import}
+
+Antes de cargar los datos se importan las librerías que se usarán a lo largo de todo el trabajo. Se agrupan por su función dentro del pipeline, para que quede explícito por qué se necesita cada una.
+
+```{python}
+#| label: import-libs
+
+# Manejo de datos
+import pandas as pd
+import numpy as np
+
+# Descarga del dataset directamente desde UCI (sin descargas manuales)
+from ucimlrepo import fetch_ucirepo
+
+# Visualización
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+import seaborn as sns
+
+# Tablas formateadas (great tables)
+from great_tables import GT, md
+
+# Preprocesamiento y pipeline común (sección 4 de la rúbrica)
+from sklearn.model_selection import train_test_split, StratifiedKFold, GridSearchCV, cross_val_score
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.impute import SimpleImputer
+
+
+# Modelos
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+
+# Métricas de evaluación
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    roc_auc_score, roc_curve, confusion_matrix, ConfusionMatrixDisplay
+)
+
+# Reproducibilidad y tiempos de entrenamiento/inferencia
+import time
+RANDOM_STATE = 42
+```
+
+**Justificación de las librerías utilizadas:**
+
+- **`pandas` y `numpy`**: estructuras de datos (`DataFrame`) y operaciones numéricas vectorizadas necesarias para manipular, limpiar y transformar el dataset antes de entrenar cualquier modelo.
+- **`ucimlrepo`**: permite descargar el *Secondary Mushroom Dataset* directamente desde el repositorio de UCI usando su identificador numérico (`id=848`), evitando descargas manuales del `.zip` y garantizando que cualquier persona que ejecute el documento obtenga exactamente la misma versión de los datos.
+- **`matplotlib` y `seaborn`**: generación de gráficos estáticos para el EDA (distribuciones, balance de clases) y para las curvas requeridas más adelante (trayectoria de coeficientes, curva de aprendizaje de XGBoost, curvas ROC superpuestas).
+- **`great_tables`**: se usa para presentar todas las tablas del documento (resúmenes descriptivos, comparación de métricas, matrices de confusión) con un formato limpio y consistente, en lugar de imprimir `DataFrame`s planos.
+- **`scikit-learn` (`model_selection`, `pipeline`, `compose`, `preprocessing`, `impute`)**: constituye el núcleo del pipeline común exigido por la rúbrica (@sec-pipeline). `Pipeline` y `ColumnTransformer` permiten encapsular en un solo objeto la imputación de valores faltantes, la codificación one-hot de variables categóricas y la estandarización de variables numéricas, aplicando exactamente el mismo tratamiento a los cuatro modelos y evitando fugas de información (*data leakage*) entre entrenamiento y prueba. `StratifiedKFold` y `GridSearchCV` se usan para la validación cruzada y el ajuste de hiperparámetros de cada modelo.
+- **`LogisticRegression`, `RandomForestClassifier`, `XGBClassifier`**: implementaciones de las cuatro familias de modelos a comparar (Regresión Logística L1/L2 mediante `LogisticRegression` con distintos parámetros `penalty`, Random Forest y XGBoost).
+- **`sklearn.metrics`**: cálculo de todas las métricas exigidas en la sección de comparación final (accuracy, precision, recall, F1-score, AUC-ROC) y construcción de las matrices de confusión y curvas ROC.
+- **`time`**: medición del tiempo de entrenamiento y de inferencia de cada modelo, uno de los criterios de comparación exigidos por la rúbrica.
+- **`RANDOM_STATE = 42`**: semilla fija que se reutilizará en la partición train/test, en la validación cruzada y en cada modelo, para garantizar reproducibilidad total del trabajo.
+
+### Carga de los datos
+
+```{python}
+#| label: load-data
+
+mushroom = fetch_ucirepo(id=848)
+
+X = mushroom.data.features
+y = mushroom.data.targets
+
+df = pd.concat([X, y], axis=1)
+```
+
+### Decodificación de variables categóricas
+
+El dataset original codifica las variables categóricas con letras únicas, documentadas en el archivo de metadatos de UCI. Para que el EDA y la narrativa posterior sean legibles, se decodifican esos códigos a su valor real antes de seguir.
+
+```{python}
+#| label: decode-categoricals
+
+color_map = {
+    "n": "brown", "b": "buff", "g": "gray", "r": "green", "p": "pink",
+    "u": "purple", "e": "red", "w": "white", "y": "yellow", "l": "blue",
+    "o": "orange", "k": "black", "f": "none",
+}
+
+surface_map = {
+    "i": "fibrous", "g": "grooves", "y": "scaly", "s": "smooth", "h": "shiny",
+    "l": "leathery", "k": "silky", "t": "sticky", "w": "wrinkled", "e": "fleshy",
+    "f": "none",
+}
+
+category_maps = {
+    "class": {"p": "poisonous", "e": "edible"},
+    "cap-shape": {
+        "b": "bell", "c": "conical", "x": "convex", "f": "flat", "s": "sunken",
+        "p": "spherical", "o": "others",
+    },
+    "cap-surface": surface_map,
+    "cap-color": color_map,
+    "does-bruise-or-bleed": {"t": "bruises_or_bleeding", "f": "no"},
+    "gill-attachment": {
+        "a": "adnate", "x": "adnexed", "d": "decurrent", "e": "free",
+        "s": "sinuate", "p": "pores", "f": "none", "?": "unknown",
+    },
+    "gill-spacing": {"c": "close", "d": "distant", "f": "none"},
+    "gill-color": color_map,
+    "stem-root": {
+        "b": "bulbous", "s": "swollen", "c": "club", "u": "cup",
+        "e": "equal", "z": "rhizomorphs", "r": "rooted", "f": "none",
+    },
+    "stem-surface": surface_map,
+    "stem-color": color_map,
+    "veil-type": {"p": "partial", "u": "universal"},
+    "veil-color": color_map,
+    "has-ring": {"t": "ring", "f": "none"},
+    "ring-type": {
+        "c": "cobwebby", "e": "evanescent", "r": "flaring", "g": "grooved",
+        "l": "large", "p": "pendant", "s": "sheathing", "z": "zone",
+        "y": "scaly", "m": "movable", "f": "none", "?": "unknown",
+    },
+    "spore-print-color": color_map,
+    "habitat": {
+        "g": "grasses", "l": "leaves", "m": "meadows", "p": "paths",
+        "h": "heaths", "u": "urban", "w": "waste", "d": "woods",
+    },
+    "season": {"s": "spring", "u": "summer", "a": "autumn", "w": "winter"},
+}
+
+df_decoded = df.copy()
+for col, mapping in category_maps.items():
+    if col in df_decoded.columns:
+        df_decoded[col] = df_decoded[col].map(mapping).fillna(df_decoded[col])
+
+df = df_decoded
+```
+
+### Estructura del dataset
+
+Con las variables ya decodificadas vale la pena revisar la estructura completa del `DataFrame`, tipo de dato por columna, cantidad de valores no nulos, y porcentaje de nulos y algunos valores de ejemplo, en lugar de solo mirar unas cuantas filas sueltas.
+
+```{python}
+#| label: tbl-glimpse
+#| tbl-cap: "Estructura del dataset: tipo de dato, nulos y ejemplos por variable"
+
+def ejemplos(col):
+    valores = pd.Series(df[col].dropna().unique())
+    if valores.empty:
+        return None
+    n = min(3, len(valores))
+    muestra = valores.sample(n=n, random_state=RANDOM_STATE).astype(str)
+    return ", ".join(muestra)
+
+glimpse = pd.DataFrame({
+    "variable": df.columns,
+    "tipo": df.dtypes.astype(str).values,
+    "no nulos": df.notna().sum().values,
+    "% nulos": (df.isna().sum() / len(df) * 100).round(2).values,
+    "n unicos": df.nunique().values,
+    "ejemplos": [ejemplos(col) for col in df.columns],
+})
+
+(
+    GT(glimpse)
+    .cols_align(align="left", columns=["variable", "tipo", "ejemplos"])
+    .cols_align(align="center", columns=["no nulos", "% nulos", "n unicos"])
+)
+```
+
+El dataset queda cargado con veinte variables predictoras y la variable objetivo `class`, en un único `DataFrame` de `{python} len(df)` observaciones. Tres de esas variables son numéricas de tipo `float64`, `cap-diameter`, `stem-height` y `stem-width`, y su alto número de valores únicos, más de dos mil para el diámetro y la altura, y cerca de cuatro mil seiscientos para el ancho del tallo, confirma que son mediciones continuas y no códigos disfrazados de número. Las diecisiete variables restantes son categóricas de tipo texto, con un número de niveles bastante disparejo entre unas y otras, desde apenas dos categorías en `does-bruise-or-bleed`, `has-ring` y la propia `class`, hasta trece en `stem-color` o doce en `cap-color` y `gill-color`, las tres variables que comparten la paleta de colores del hongo.
+
+La completitud de los datos es donde aparecen las primeras señales de alerta. Ocho de las veintiuna columnas no tienen ningún valor faltante, entre ellas la variable objetivo, `cap-shape`, `cap-color`, `gill-color`, `has-ring`, `habitat`, `season` y `stem-height`, así que sobre esas se puede trabajar sin preocuparse por imputación. El resto muestra grados de faltantes muy variados. En un extremo están casos manejables como `ring-type`, con apenas un cuatro por ciento de vacíos, o `gill-attachment`, con dieciséis por ciento. En el otro extremo aparecen variables casi vacías, `veil-type` con casi el noventa y cinco por ciento de faltantes y un único nivel observado en todo el dataset, `universal`, `spore-print-color` con cerca del 90%, y `veil-color` con casi el 88%. `stem-root` y `stem-surface` también quedan en un punto intermedio alto, con 84 y 62 por ciento de faltantes respectivamente. Esta combinación de columnas casi vacías con columnas completas va a ser una de las decisiones más importantes del pipeline de preprocesamiento, y se retoma con más detalle en la sección correspondiente, donde se define si esas variables se imputan como una categoría adicional o se descartan directamente por su bajísima cobertura de información real.
+
+## Análisis exploratorio de datos (EDA) {#sec-eda}
+
+### Estructura general y valores faltantes
+
+Ya se revisó en la sección de carga de datos qué tan completa está cada variable, así que aquí solo se retoma lo relevante para el pipeline. Nueve de las veinte variables predictoras tienen algún grado de faltantes, y la brecha entre ellas es enorme, va desde un 4% en `ring-type`, un vacío casi insignificante, hasta más del 94% en `veil-type`, donde prácticamente no hay información real que aprovechar. Esa dispersión importa porque no todas las variables con faltantes merecen el mismo tratamiento, una variable con 4% de vacíos se puede imputar sin mayor riesgo, mientras que una con más del 80% probablemente aporta más como indicador de ausencia que como variable descriptiva en sí misma. Esta distinción se retoma con la decisión final en la sección del pipeline de preprocesamiento.
+
+```{python}
+#| label: fig-missing-heatmap-legend
+#| fig-cap: "Distribución de valores faltantes en variables que los presentan"
+
+missing_counts = df.isna().sum()
+cols_with_missing = missing_counts[missing_counts > 0].sort_values(ascending=False).index
+
+fig, ax = plt.subplots(figsize=(10, 7))
+sns.heatmap(
+    df[cols_with_missing].isna().T,
+    cbar=False,
+    xticklabels=False,
+    cmap=["#84d6a7", "#585858"],
+    ax=ax,
+)
+ax.set_ylabel("Variable")
+
+presente = mpatches.Patch(color="#84d6a7", label="Presente")
+faltante = mpatches.Patch(color="#585858", label="Faltante")
+ax.legend(handles=[presente, faltante], bbox_to_anchor=(1, 1), loc=0)
+
+plt.tight_layout()
+plt.show()
+
+```
+
+
+### Balance de la variable objetivo
+
+::: {layout-ncol="2"}
+
+La variable objetivo no muestra un desbalance que obligue a usar estrategias como SMOTE o ponderación de clases. La proporción es 55,49% de hongos venenosos frente a 44,51% por ciento de comestibles, una diferencia moderada que no llega ni de cerca al umbral de setenta contra treinta que exige la rúbrica para justificar un tratamiento especial del desbalance. Esto simplifica bastante el resto del trabajo, se puede usar accuracy como métrica de referencia sin que resulte engañosa, y las cuatro familias de modelos pueden entrenarse con los pesos de clase por defecto, sin necesidad de sobremuestrear, submuestrear o ajustar `class_weight`. De cualquier forma, en la sección de métricas finales se sigue reportando precision, recall y F1 por clase además de accuracy, porque incluso con un desbalance moderado esas métricas dicen más sobre cómo se comporta cada modelo frente a los falsos negativos, que en este problema equivalen a clasificar un hongo venenoso como comestible, el error más costoso de todos.
+
+```{python}
+#| label: fig-target-balance
+#| fig-cap: "Conteo de observaciones por clase de la variable objetivo"
+
+fig, ax = plt.subplots()
+sns.countplot(data=df, x="class", hue="class", ax=ax, stat='percent')
+
+ax.set_xlabel("Clase")
+ax.yaxis.set_visible(False)
+sns.despine(left=True)
+
+for container in ax.containers:
+    ax.bar_label(container, fmt='%.2f%%')
+
+plt.show()
+
+```
+
+:::
+
+### Distribución de variables numéricas
+
+```{python}
+#| label: fig-numeric-dist
+#| fig-cap: "Distribución de las variables numéricas discriminada por clase"
+
+num_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+
+fig, axes = plt.subplots(len(num_cols), 1, figsize=(10 , 4 * len(num_cols)))
+for ax, col in zip(axes, num_cols):
+    sns.histplot(data=df, x=col, hue="class", kde=True, ax=ax, element="step")
+    ax.set_title("")
+plt.tight_layout()
+plt.show()
+```
+
+
+En cuanto a las variables numéricas, las tres muestran una distribución con sesgo hacia la derecha, con la mayoría de los hongos concentrados en valores bajos de diámetro del sombrero, altura y ancho del tallo, y una cola larga de observaciones más grandes que se extiende bastante, incluyendo algunos casos con sombreros de más de 60 centímetros o tallos de más de 100 milímetros de ancho, que probablemente corresponden a especies particularmente grandes más que a errores de captura. El diámetro del sombrero promedia poco menos de siete centímetros, con una mediana muy cercana a la media, lo que confirma el sesgo moderado más que extremo. La altura del tallo se comporta de forma parecida, con un promedio alrededor de 6.5 centímetros. El ancho del tallo es la variable con mayor dispersión de las tres, con un promedio cercano a 12 y una desviación estándar de diez, casi tan grande como la propia media, señal de que esta variable cubre un rango bastante amplio de tamaños de hongo.
+
+Al comparar las distribuciones por clase no se aprecia una separación clara y limpia entre hongos venenosos y comestibles en ninguna de las tres variables numéricas por sí sola, las curvas de ambas clases se superponen bastante en las tres, aunque se nota que la clase venenosa tiende a concentrar un poco más de observaciones en los valores muy bajos de cada variable, sobre todo en el ancho del tallo. Esto anticipa dos cosas, ningún modelo va a lograr una frontera de decisión trivial basada solo en estas tres variables numéricas, y el peso real de la clasificación probablemente recae en las variables categóricas, que es justo lo que empieza a confirmarse en el siguiente apartado.
+
+### Variables categóricas frente a la clase
+
+```{python}
+#| label: fig-cat-vs-class
+#| fig-cap: "Distribución de las principales variables categóricas discriminada por clase"
+
+cat_cols = df.select_dtypes(include=["object", "category"]).drop(columns=["class"]).columns.tolist()
+
+# se muestran las variables categóricas con menos niveles para no saturar el gráfico
+cat_cols_plot = [c for c in cat_cols if df[c].nunique() <= 12][:4]
+
+fig, axes = plt.subplots(2, 2, figsize=(10, 10))
+for ax, col in zip(axes.flat, cat_cols_plot):
+    sns.countplot(data=df, x=col, hue="class", ax=ax)
+    ax.set_title("")
+    ax.tick_params(axis="x", rotation=90)
+plt.tight_layout()
+plt.show()
+```
+
+Al cruzar las variables categóricas con la clase objetivo sí empiezan a notarse señales más claras que las que dejaron ver las variables numéricas. En `cap-shape` la forma convexa domina ampliamente en ambas clases, con una diferencia mínima entre venenosos y comestibles, así que por sí sola aporta poco para distinguir una clase de otra, lo mismo ocurre con las formas menos comunes, donde la proporción entre clases se mantiene bastante pareja. Donde sí aparece una señal interesante es en `cap-surface`, la superficie pegajosa concentra muchísimos más hongos venenosos que comestibles, mientras que la superficie lisa muestra el patrón contrario, con más comestibles que venenosos, una diferencia lo bastante marcada como para sospechar que la textura del sombrero aporta poder predictivo real, y no por casualidad esta es una de las variables con menor proporción de faltantes entre las categóricas problemáticas. En `cap-color` el color café es el más frecuente en ambas clases y no marca una diferencia fuerte entre ellas, aunque colores menos comunes como el naranja o el rojo aparecen con más frecuencia relativa entre los venenosos que entre los comestibles, un patrón que convendría revisar con más cuidado más adelante, cuando se comparen las variables que sobreviven a la regularización L1 con las que resultan más importantes en Random Forest y XGBoost. Por último, `does-bruise-or-bleed` muestra que la mayoría de los hongos, en ambas clases, no presentan magulladuras ni sangrado, así que por sí sola tampoco separa demasiado bien las dos clases, aunque la proporción de hongos que sí presentan esta característica es levemente mayor entre los venenosos.
+
+En conjunto, este cruce sugiere que ninguna variable categórica por separado va a resolver el problema de clasificación de forma trivial, pero que la combinación de varias de ellas, en especial `cap-surface` y probablemente otras con comportamiento similar que no entraron en este primer vistazo por tener demasiados niveles, sí debería darle a los cuatro modelos suficiente información para separar bien las dos clases.
+
+### Correlación entre variables numéricas
+
+::: {layout-ncol="2"}
+
+La matriz de correlación entre las variables numéricas no muestra problemas serios de multicolinealidad. La correlación más alta se da entre el diámetro del sombrero y el ancho del tallo, con un valor de 0.7, una relación moderada y esperable desde el punto de vista biológico, ya que hongos con sombreros más grandes tienden también a tener tallos más anchos para sostenerlos. Las otras dos correlaciones, entre altura y ancho del tallo, y entre diámetro del sombrero y altura, son más débiles, alrededor de 0.6, lo que indica que estas tres dimensiones del hongo, aunque relacionadas, capturan información parcialmente distinta entre sí. Ninguna de las tres se acerca al umbral donde normalmente se empieza a hablar de colinealidad problemática, así que no hay necesidad de descartar ninguna variable numérica por redundancia antes de entrar al pipeline de preprocesamiento, las tres se mantienen en el conjunto final de predictores.
+
+```{python}
+#| label: fig-corr-heatmap
+#| fig-cap: "Matriz de correlación entre las variables numéricas"
+
+fig, ax = plt.subplots()
+sns.heatmap(df[num_cols].corr(), annot=True, cmap="vlag", center=0, ax=ax)
+plt.show()
+```
+
+:::
+
+## Pipeline de preprocesamiento común {#sec-pipeline}
+
+Para que la comparación entre los cuatro modelos sea válida, todos deben pasar exactamente por el mismo tratamiento de datos, la misma partición train/test y la misma estrategia de validación cruzada. Esta sección deja fijas esas reglas antes de tocar cualquier modelo específico.
+
+### Partición train/test
+
+```{python}
+#| label: train-test-split
+
+feature_cols = [c for c in df.columns if c != "class"]
+X = df[feature_cols]
+y = df["class"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=RANDOM_STATE,
+    stratify=y,
+)
+```
+
+Se usa una partición 80/20, con la semilla `RANDOM_STATE = 42` fijada en todo el trabajo, y con `stratify=y` para que la proporción de venenosos y comestibles se mantenga igual en entrenamiento y prueba. Esta misma partición, generada una sola vez en este punto del documento, es la que van a usar los cuatro modelos, ninguno vuelve a partir los datos por su cuenta.
+
+```{python}
+#| label: encode-target
+
+y_train_bin = y_train.map({"edible": 0, "poisonous": 1})
+y_test_bin = y_test.map({"edible": 0, "poisonous": 1})
+```
+
+Aquí también se codifica la variable objetivo a formato binario, `poisonous = 1` y `edible = 0`, necesaria para calcular AUC-ROC y las demás métricas de clasificación probabilística en los 4 modelos. Se usa 1 para la clase venenosa porque es el error más costoso, un falso negativo aquí significa clasificar un hongo peligroso como comestible. Esta codificación es la misma que usan los 4 modelos, para que las métricas de la sección de comparación final sean directamente comparables entre sí.
+
+
+### Tratamiento de valores faltantes y codificación de categóricas
+
+Como se documentó en el EDA, nueve variables categóricas tienen algún grado de valores faltantes, con una diferencia enorme entre ellas, desde un cuatro por ciento hasta más del noventa por ciento. La decisión que se toma acá es tratar cada faltante como información en sí misma y no como un vacío a rellenar con una moda estadística, ya que en un dataset construido a partir de reglas morfológicas es razonable pensar que un valor ausente en `veil-type` o `stem-root` significa que esa estructura no está presente en el hongo, no que el dato se perdió por error de captura.
+
+Por esa razón, la imputación para las variables categóricas se hace con una constante explícita, `"missing"`, en lugar de usar la moda, que distorsionaría variables como `veil-type`, donde el 95% de los datos son faltantes y la moda terminaría inventando una categoría dominante que en realidad no representa a la mayoría de las observaciones. Esta categoría `"missing"` luego pasa por codificación one-hot igual que cualquier otro nivel, así que el modelo puede aprender directamente si la ausencia de esa característica aporta información para distinguir entre comestibles y venenosos, en vez de perder esa señal por completo.
+
+Las variables numéricas no presentan faltantes en este dataset, según se confirmó en el EDA, pero de todas formas se incluye un imputador de mediana en el pipeline, por robustez y para que el código no truene si en algún momento se cambia de fuente de datos.
+
+### Estandarización
+
+La estandarización con `StandardScaler` es obligatoria para la Regresión Logística, ya que sus coeficientes y su regularización dependen de la escala de las variables. Se decide aplicar la misma estandarización también a Random Forest y XGBoost, aunque estrictamente no la necesitan porque los árboles de decisión son invariantes a transformaciones monótonas de las variables numéricas. La razón para hacerlo de todas formas es mantener un único `ColumnTransformer` compartido entre los cuatro modelos, lo que simplifica el código y garantiza que ningún modelo reciba una versión distinta de los datos por un descuido, a costa de un procesamiento que para los árboles es neutro, ni ayuda ni perjudica su desempeño.
+
+### Desbalance de clases
+
+Como se documentó en el EDA, la proporción de clases es 55 contra 45% aproximadamente, muy por debajo del umbral de 70/30 que la rúbrica exige para justificar una estrategia especial de balanceo. Por lo tanto, no se aplica `class_weight`, SMOTE ni ninguna técnica de remuestreo, los cuatro modelos se entrenan con los datos tal como quedan después del pipeline de imputación, codificación y estandarización.
+
+### `ColumnTransformer` y `Pipeline` compartidos
+
+```{python}
+#| label: shared-preprocessor
+
+numeric_features = df[feature_cols].select_dtypes(include=[np.number]).columns.tolist()
+categorical_features = [c for c in feature_cols if c not in numeric_features]
+
+numeric_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler()),
+])
+
+categorical_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="constant", fill_value="missing")),
+    ("onehot", OneHotEncoder(handle_unknown="ignore")),
+])
+
+preprocessor = ColumnTransformer(transformers=[
+    ("num", numeric_transformer, numeric_features),
+    ("cat", categorical_transformer, categorical_features),
+])
+```
+
+Este `preprocessor` es el que se inserta como primer paso dentro del `Pipeline` de cada uno de los cuatro modelos, en las secciones que siguen. Al estar encapsulado en un `ColumnTransformer` dentro de un `Pipeline` de scikit-learn, el ajuste de la imputación, la codificación y el escalamiento se calcula únicamente sobre `X_train` en cada fold de validación cruzada, y se aplica luego sobre los datos de validación o de prueba sin recalcularse, lo que evita fuga de información entre entrenamiento y prueba.
+
+
+### Estrategia de validación cruzada
+
+La rúbrica sugiere `k=5` o `k=10` para la validación cruzada, sin fijar uno de los dos, así que antes de elegir se comparan ambos con un modelo base, Regresión Logística L2 con `C=1` por defecto, sin tuning todavía, y se mide qué tan estable es el AUC-ROC entre folds en cada caso.
+
+```{python}
+#| label: cv-k-comparison
+#| tbl-cap: "Comparación de k=5 y k=10 en validación cruzada, AUC-ROC del modelo base"
+
+baseline_pipe = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("clf", LogisticRegression(penalty="l2", solver="lbfgs", random_state=RANDOM_STATE, max_iter=1000)),
+])
+
+cv_comparison = []
+for k in [5, 10]:
+    kfold = StratifiedKFold(n_splits=k, shuffle=True, random_state=RANDOM_STATE)
+    t0 = time.time()
+    scores = cross_val_score(baseline_pipe, X_train, y_train_bin, cv=kfold, scoring="roc_auc", n_jobs=-1)
+    tiempo = time.time() - t0
+    cv_comparison.append({
+        "k": k,
+        "auc_roc_promedio": scores.mean().round(4),
+        "auc_roc_std": scores.std().round(4),
+        "tiempo_segundos": round(tiempo, 2),
+    })
+```
+
+La comparación muestra un AUC-ROC promedio prácticamente idéntico entre los dos valores de k, 0.9367 con k=5 frente a 0.9369 con k=10, una diferencia de apenas 0.0002 que no tiene relevancia práctica. Lo que sí marca la diferencia es la estabilidad entre folds, k=5 tiene una desviación estándar de 0.0018 frente a 0.0027 con k=10, es decir, k=5 resulta más estable pese a entrenar con folds más grandes. Por ese motivo se elige `k=5` como estrategia de validación cruzada para los 4 modelos, priorizando estabilidad sobre el tiempo de cómputo, que en esta prueba puntual no resultó determinante.
+
+Una vez elegido, ese mismo valor de k se fija en `cv_strategy` y es el que usan los 4 modelos para el ajuste de sus hiperparámetros por validación cruzada.
+
+```{python}
+#| label: cv-strategy
+
+cv_strategy = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+```
+
+Para el ajuste de hiperparámetros de los 4 modelos se usa validación cruzada estratificada, `StratifiedKFold`, aplicada siempre sobre `X_train` y nunca sobre el conjunto de prueba, que se reserva exclusivamente para la evaluación final. La estratificación mantiene la proporción de clases dentro de cada fold, algo especialmente relevante aquí porque, aunque el desbalance es moderado, sigue siendo mejor no dejarlo al azar.
+
+
+## Modelos {#sec-modelos}
+
+### Regresión Logística — L1 y L2 {#sec-logreg}
+
+```{python}
+#| label: logreg-gridsearch
+
+C_grid = np.logspace(-3, 3, 20)
+
+logreg_l1 = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("clf", LogisticRegression(penalty="l1", solver="liblinear", random_state=RANDOM_STATE, max_iter=1000)),
+])
+
+logreg_l2 = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("clf", LogisticRegression(penalty="l2", solver="lbfgs", random_state=RANDOM_STATE, max_iter=1000)),
+])
+
+grid_l1 = GridSearchCV(logreg_l1, {"clf__C": C_grid}, cv=cv_strategy, scoring="roc_auc", n_jobs=-1)
+grid_l2 = GridSearchCV(logreg_l2, {"clf__C": C_grid}, cv=cv_strategy, scoring="roc_auc", n_jobs=-1)
+
+t0 = time.time()
+grid_l1.fit(X_train, y_train_bin)
+tiempo_train_l1 = time.time() - t0
+
+t0 = time.time()
+grid_l2.fit(X_train, y_train_bin)
+tiempo_train_l2 = time.time() - t0
+
+best_C_l1 = grid_l1.best_params_["clf__C"]
+best_C_l2 = grid_l2.best_params_["clf__C"]
+```
+
+```{python}
+#| label: fig-cv-score-vs-c
+#| fig-cap: "AUC-ROC promedio en validación cruzada en función de C, para L1 y L2"
+
+results_l1 = pd.DataFrame(grid_l1.cv_results_)
+results_l2 = pd.DataFrame(grid_l2.cv_results_)
+
+fig, ax = plt.subplots()
+ax.plot(results_l1["param_clf__C"], results_l1["mean_test_score"], marker="o", label="L1")
+ax.plot(results_l2["param_clf__C"], results_l2["mean_test_score"], marker="o", label="L2")
+ax.set_xscale("log")
+ax.set_xlabel("C")
+ax.set_ylabel("AUC-ROC (CV)")
+ax.legend()
+plt.show()
+```
+
+**Optimización de hiperparámetros y desempeño predictivo**
+
+Al evaluar el desempeño de la Regresión Logística bajo ambas penalizaciones, los resultados de la validación cruzada muestran un empate técnico en su capacidad predictiva: el modelo L1 alcanzó un AUC-ROC promedio de 0.9382, mientras que el L2 logró un 0.9383. Esta similitud indica que, para este conjunto de datos, la forma geométrica de la regularización no genera una diferencia medible en la capacidad del modelo para separar la clase venenosa de la comestible.
+
+Los hiperparámetros óptimos seleccionados por GridSearchCV resultaron ser bastante altos (112.88 para L1 y 483.29 para L2). Dado que el parámetro C es el inverso de la fuerza de regularización, estos valores sugieren que el modelo prefirió penalizaciones muy débiles para maximizar su puntaje. Sin embargo, al observar la curva de aprendizaje en validación cruzada (@fig-cv-score-vs-c), es evidente que el desempeño de ambos modelos se estabiliza de forma muy temprana. A partir de un valor de C cercano a 0.1, la ganancia en AUC-ROC se vuelve marginal, lo que significa que un modelo mucho más simple (con mayor regularización) habría logrado un desempeño casi idéntico, reduciendo el riesgo de sobreajuste.
+
+
+```{python}
+#| label: tbl-coef-comparison
+#| tbl-cap: "Coeficientes de las 15 variables con mayor magnitud absoluta en L1 y en L2"
+
+feature_names = grid_l1.best_estimator_.named_steps["preprocessor"].get_feature_names_out()
+
+coef_l1 = grid_l1.best_estimator_.named_steps["clf"].coef_[0]
+coef_l2 = grid_l2.best_estimator_.named_steps["clf"].coef_[0]
+
+coef_df = pd.DataFrame({
+    "variable": feature_names,
+    "coef_l1": coef_l1,
+    "coef_l2": coef_l2,
+})
+coef_df["retenida_l1"] = coef_df["coef_l1"] != 0
+
+n_retenidas_l1 = int(coef_df["retenida_l1"].sum())
+n_totales = len(coef_df)
+
+top15 = coef_df.reindex(coef_df["coef_l1"].abs().sort_values(ascending=False).index).head(15)
+
+(
+    GT(top15.round(4))
+    .cols_align(align="left", columns=["variable"])
+)
+```
+
+**Interpretabilidad y peso de las variables**
+
+```{python}
+#| label: fig-coef-path
+#| fig-cap: "Trayectoria de los coeficientes de Regresión Logística L1 en función de C"
+
+path_Cs = np.logspace(-3, 2, 15)
+path_coefs = []
+
+for c in path_Cs:
+    pipe = Pipeline(steps=[
+        ("preprocessor", preprocessor),
+        ("clf", LogisticRegression(penalty="l1", solver="liblinear", C=c, random_state=RANDOM_STATE, max_iter=1000)),
+    ])
+    pipe.fit(X_train, y_train_bin)
+    path_coefs.append(pipe.named_steps["clf"].coef_[0])
+
+path_coefs = np.array(path_coefs)
+
+# se grafican solo las 10 variables con mayor coeficiente absoluto en el C óptimo
+top10_idx = np.argsort(np.abs(coef_l1))[::-1][:10]
+
+fig, ax = plt.subplots(figsize=(9, 6))
+for idx in top10_idx:
+    ax.plot(path_Cs, path_coefs[:, idx], marker="o", markersize=3, label=feature_names[idx])
+ax.set_xscale("log")
+ax.set_xlabel("C")
+ax.set_ylabel("Coeficiente")
+ax.axhline(0, color="black", linewidth=0.8)
+ax.legend(bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8)
+plt.tight_layout()
+plt.show()
+```
+
+Una de las grandes ventajas de la regresión logística es la explicabilidad directa de sus parámetros. Al analizar la tabla de los 15 coeficientes con mayor magnitud (@tbl-coef-comparison), queda claro que las decisiones del modelo tienen un fuerte respaldo en las características morfológicas del hongo.
+
+La variable que empuja con más fuerza la predicción hacia la clase comestible (valor 0) es cat__veil-color_yellow, presentando un coeficiente negativo contundente de -24.90 en L1. Por el contrario, características como la presencia de un anillo tipo zona (cat__ring-type_zone) y un velo universal (cat__veil-type_universal) son las banderas rojas más importantes del modelo, con coeficientes altamente positivos (19.74 y 18.28 respectivamente) que arrastran la predicción hacia la clase venenosa (valor 1).
+
+La trayectoria de los coeficientes (@fig-coef-path) visualiza perfectamente la mecánica de la regularización L1: a medida que el valor de C aumenta y la restricción se relaja, variables determinantes como el color amarillo del velo o la impresión de esporas negras se "despiertan" y sus coeficientes se disparan, mientras que otras características menos útiles se mantienen silenciadas en cero durante más tiempo, actuando como un método estricto de selección de variables.
+
+
+**Costo computacional**
+
+```{python}
+#| label: logreg-inference-time
+
+t0 = time.time()
+y_pred_l1 = grid_l1.best_estimator_.predict(X_test)
+tiempo_inferencia_l1 = time.time() - t0
+
+t0 = time.time()
+y_pred_l2 = grid_l2.best_estimator_.predict(X_test)
+tiempo_inferencia_l2 = time.time() - t0
+```
+
+Si bien L1 y L2 empatan en capacidad predictiva y coinciden en las variables más importantes, el costo computacional rompe el empate de manera definitiva.
+
+El modelo L1, optimizado a través del solver liblinear, tomó 371.1 segundos en completar la malla de búsqueda. En contraste, el modelo L2, impulsado por el algoritmo lbfgs (altamente optimizado para funciones suaves y derivables como la penalización L2), completó la misma tarea en apenas 46.8 segundos; es decir, fue casi ocho veces más rápido. En cuanto al tiempo de inferencia sobre datos nuevos, ambos modelos son computacionalmente triviales, arrojando predicciones en menos de 0.1 segundos (0.095s para L1 y 0.088s para L2).
+
+En un escenario de producción real donde el modelo requiera ser reentrenado frecuentemente con nuevos datos, la Regresión Logística L2 se perfila como la opción superior frente a L1, entregando exactamente la misma precisión predictiva con una fracción del costo computacional en la fase de entrenamiento.
+
+
+**Matriz de confusión**
+
+
+```{python}
+#| label: fig-confusion-matrix
+#| fig-cap: "Matrices de confusión para la Regresión Logística (L1 y L2) sobre el conjunto de prueba"
+
+# Las predicciones (y_pred_l1 y y_pred_l2) ya se calcularon en el bloque anterior
+
+cm_l1 = confusion_matrix(y_test_bin, y_pred_l1)
+cm_l2 = confusion_matrix(y_test_bin, y_pred_l2)
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+# Matriz para L1
+disp_l1 = ConfusionMatrixDisplay(confusion_matrix=cm_l1, display_labels=["Comestible", "Venenoso"])
+disp_l1.plot(ax=axes[0], cmap="Blues", values_format="d", colorbar=False)
+axes[0].set_title("Regresión Logística L1")
+
+# Matriz para L2
+disp_l2 = ConfusionMatrixDisplay(confusion_matrix=cm_l2, display_labels=["Comestible", "Venenoso"])
+disp_l2.plot(ax=axes[1], cmap="Blues", values_format="d", colorbar=False)
+axes[1].set_title("Regresión Logística L2")
+
+plt.tight_layout()
+plt.show()
+```
+
+Aunque el AUC-ROC de ambos modelos demuestra una excelente capacidad global para separar las clases, las matrices de confusión revelan el comportamiento real de los algoritmos frente a los errores más críticos del problema. En este contexto biológico, el costo de equivocarse es drásticamente asimétrico: un falso positivo implica descartar un hongo comestible por precaución, lo cual es solo un desperdicio; sin embargo, un falso negativo implica clasificar un hongo venenoso como seguro para el consumo humano, un error potencialmente letal.
+
+Al evaluar los resultados sobre el conjunto de prueba (que no fue visto durante la etapa de entrenamiento), ambos modelos exhiben un rendimiento casi idéntico, con una ventaja marginal para la regularización L2. El modelo L2 logró identificar correctamente 5983 hongos venenosos (verdaderos positivos) y 4605 comestibles (verdaderos negativos). Por su parte, en el cuadrante de los falsos positivos, ambos modelos se mantienen estables, sacrificando 831 (L2) y 834 (L1) hongos comestibles.
+
+No obstante, la métrica que realmente dictamina la viabilidad de implementar esta regresión logística en un escenario real es alarmante: el modelo L2 clasificó erróneamente 795 hongos venenosos como comestibles, apenas tres menos que el modelo L1 (798). Aunque las métricas de precisión global son altas, dejar pasar casi 800 casos fatales en el conjunto de validación demuestra que la frontera de decisión lineal asimilada por la regresión logística no es lo suficientemente flexible para capturar las sutilezas de los datos. Esta limitación estructural deja la puerta abierta y justifica la necesidad de evaluar, en las siguientes secciones, si los métodos de ensamblado no lineales basados en árboles logran acorralar y reducir este riesgo a cero.
+
+
+### Random Forest {#sec-rf}
+
+*(Sección pendiente — Sheimy)*
+
+### XGBoost {#sec-xgb}
+
+*(Sección pendiente — Camilo)*
+
+## Métricas y comparación final {#sec-comparacion}
+
+*(Sección pendiente)*
+
+## Conclusiones {#sec-conclusiones}
+
+*(Sección pendiente)*
+
+## Referencias {.unnumbered}

@@ -1,0 +1,15 @@
+body {
+  text-align: justify;
+}
+
+/* Justificado de párrafos para todo el documento */
+p {
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
+}
+
+/* Evitar que las celdas de tablas se justifiquen (se ve mal en tablas cortas) */
+table td, table th {
+  text-align: left;
+}
