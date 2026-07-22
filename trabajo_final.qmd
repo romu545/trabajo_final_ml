@@ -269,7 +269,7 @@ plt.show()
 
 ::: {layout-ncol="2"}
 
-La variable objetivo no muestra un desbalance que obligue a usar estrategias como SMOTE o ponderación de clases. La proporción es 55,49% de hongos venenosos frente a 44,51% por ciento de comestibles, una diferencia moderada que no llega ni de cerca al umbral de setenta contra treinta que exige la rúbrica para justificar un tratamiento especial del desbalance. Esto simplifica bastante el resto del trabajo, se puede usar accuracy como métrica de referencia sin que resulte engañosa, y las cuatro familias de modelos pueden entrenarse con los pesos de clase por defecto, sin necesidad de sobremuestrear, submuestrear o ajustar `class_weight`. De cualquier forma, en la sección de métricas finales se sigue reportando precision, recall y F1 por clase además de accuracy, porque incluso con un desbalance moderado esas métricas dicen más sobre cómo se comporta cada modelo frente a los falsos negativos, que en este problema equivalen a clasificar un hongo venenoso como comestible, el error más costoso de todos.
+La variable objetivo no muestra un desbalance que obligue a usar estrategias como SMOTE o ponderación de clases. La proporción es 55,49% de hongos venenosos frente a 44,51% por ciento de comestibles, una diferencia moderada que no llega ni de cerca al umbral de setenta contra treinta que exige la rúbrica para justificar un tratamiento especial del desbalance. Esto simplifica bastante el resto del trabajo, se puede usar accuracy como métrica de referencia sin que resulte engañosa, y las cuatro familias de modelos pueden entrenarse con los pesos de clase por defecto, sin necesidad de sobremuestrear, submuestrear o ajustar `class_weight`. De cualquier forma, en la sección de métricas finales se sigue reportando precision, recall y F1 por clase además de accuracy, porque incluso con un desbalance moderado esas métricas dicen más sobre cómo se comporta cada modelo frente a los falsos negativos, que en este problema equivalen a clasificar un hongo venenoso como comestible, un error peligroso.
 
 ```{python}
 #| label: fig-target-balance
@@ -310,7 +310,7 @@ plt.show()
 
 En cuanto a las variables numéricas, las tres muestran una distribución con sesgo hacia la derecha, con la mayoría de los hongos concentrados en valores bajos de diámetro del sombrero, altura y ancho del tallo, y una cola larga de observaciones más grandes que se extiende bastante, incluyendo algunos casos con sombreros de más de 60 centímetros o tallos de más de 100 milímetros de ancho, que probablemente corresponden a especies particularmente grandes más que a errores de captura. El diámetro del sombrero promedia poco menos de siete centímetros, con una mediana muy cercana a la media, lo que confirma el sesgo moderado más que extremo. La altura del tallo se comporta de forma parecida, con un promedio alrededor de 6.5 centímetros. El ancho del tallo es la variable con mayor dispersión de las tres, con un promedio cercano a 12 y una desviación estándar de diez, casi tan grande como la propia media, señal de que esta variable cubre un rango bastante amplio de tamaños de hongo.
 
-Al comparar las distribuciones por clase no se aprecia una separación clara y limpia entre hongos venenosos y comestibles en ninguna de las tres variables numéricas por sí sola, las curvas de ambas clases se superponen bastante en las tres, aunque se nota que la clase venenosa tiende a concentrar un poco más de observaciones en los valores muy bajos de cada variable, sobre todo en el ancho del tallo. Esto anticipa dos cosas, ningún modelo va a lograr una frontera de decisión trivial basada solo en estas tres variables numéricas, y el peso real de la clasificación probablemente recae en las variables categóricas, que es justo lo que empieza a confirmarse en el siguiente apartado.
+Al comparar las distribuciones por clase no se aprecia una separación clara y limpia entre hongos venenosos y comestibles en ninguna de las tres variables numéricas por sí sola, las curvas de ambas clases se superponen bastante en las tres, aunque se nota que la clase venenosa tiende a concentrar un poco más de observaciones en los valores muy bajos de cada variable, sobre todo en el ancho del tallo.Ahora revisaremos la relación entre las variables categóricas y la clase objetivo.
 
 ### Variables categóricas frente a la clase
 
@@ -332,15 +332,15 @@ plt.tight_layout()
 plt.show()
 ```
 
-Al cruzar las variables categóricas con la clase objetivo sí empiezan a notarse señales más claras que las que dejaron ver las variables numéricas. En `cap-shape` la forma convexa domina ampliamente en ambas clases, con una diferencia mínima entre venenosos y comestibles, así que por sí sola aporta poco para distinguir una clase de otra, lo mismo ocurre con las formas menos comunes, donde la proporción entre clases se mantiene bastante pareja. Donde sí aparece una señal interesante es en `cap-surface`, la superficie pegajosa concentra muchísimos más hongos venenosos que comestibles, mientras que la superficie lisa muestra el patrón contrario, con más comestibles que venenosos, una diferencia lo bastante marcada como para sospechar que la textura del sombrero aporta poder predictivo real, y no por casualidad esta es una de las variables con menor proporción de faltantes entre las categóricas problemáticas. En `cap-color` el color café es el más frecuente en ambas clases y no marca una diferencia fuerte entre ellas, aunque colores menos comunes como el naranja o el rojo aparecen con más frecuencia relativa entre los venenosos que entre los comestibles, un patrón que convendría revisar con más cuidado más adelante, cuando se comparen las variables que sobreviven a la regularización L1 con las que resultan más importantes en Random Forest y XGBoost. Por último, `does-bruise-or-bleed` muestra que la mayoría de los hongos, en ambas clases, no presentan magulladuras ni sangrado, así que por sí sola tampoco separa demasiado bien las dos clases, aunque la proporción de hongos que sí presentan esta característica es levemente mayor entre los venenosos.
+Al cruzar las variables categóricas con la clase objetivo sí empiezan a notarse señales más claras que las que dejaron ver las variables numéricas. En `cap-shape` la forma convexa domina ampliamente en ambas clases, con una diferencia mínima entre venenosos y comestibles, así que por sí sola aporta poco para distinguir una clase de otra, lo mismo ocurre con las formas menos comunes, donde la proporción entre clases se mantiene bastante pareja. Donde sí aparece una señal interesante es en `cap-surface`, la superficie pegajosa concentra muchísimos más hongos venenosos que comestibles, mientras que la superficie lisa muestra el patrón contrario, con más comestibles que venenosos, una diferencia lo bastante marcada como para sospechar que la textura del sombrero aporta poder predictivo real, y no por casualidad esta es una de las variables con menor proporción de faltantes entre las categóricas problemáticas. En `cap-color` el color café es el más frecuente en ambas clases y no marca una diferencia fuerte entre ellas, aunque colores menos comunes como el naranja o el rojo aparecen con más frecuencia relativa entre los venenosos que entre los comestibles. Por último, `does-bruise-or-bleed` muestra que la mayoría de los hongos, en ambas clases, no presentan magulladuras ni sangrado, así que por sí sola tampoco separa demasiado bien las dos clases, aunque la proporción de hongos que sí presentan esta característica es levemente mayor entre los venenosos.
 
-En conjunto, este cruce sugiere que ninguna variable categórica por separado va a resolver el problema de clasificación de forma trivial, pero que la combinación de varias de ellas, en especial `cap-surface` y probablemente otras con comportamiento similar que no entraron en este primer vistazo por tener demasiados niveles, sí debería darle a los cuatro modelos suficiente información para separar bien las dos clases.
+En conjunto, este cruce sugiere que ninguna variable categórica por separado va a resolver el problema de clasificación, pero que la combinación de varias de ellas, en especial `cap-surface` y probablemente otras con comportamiento similar que no entraron en este primer vistazo por tener demasiados niveles, sí debería darle a los cuatro modelos suficiente información para separar bien las dos clases.
 
 ### Correlación entre variables numéricas
 
 ::: {layout-ncol="2"}
 
-La matriz de correlación entre las variables numéricas no muestra problemas serios de multicolinealidad. La correlación más alta se da entre el diámetro del sombrero y el ancho del tallo, con un valor de 0.7, una relación moderada y esperable desde el punto de vista biológico, ya que hongos con sombreros más grandes tienden también a tener tallos más anchos para sostenerlos. Las otras dos correlaciones, entre altura y ancho del tallo, y entre diámetro del sombrero y altura, son más débiles, alrededor de 0.6, lo que indica que estas tres dimensiones del hongo, aunque relacionadas, capturan información parcialmente distinta entre sí. Ninguna de las tres se acerca al umbral donde normalmente se empieza a hablar de colinealidad problemática, así que no hay necesidad de descartar ninguna variable numérica por redundancia antes de entrar al pipeline de preprocesamiento, las tres se mantienen en el conjunto final de predictores.
+La matriz de correlación entre las variables numéricas no muestra problemas serios de multicolinealidad. [{La correlación más alta se da entre el diámetro del sombrero y el ancho del tallo, con un valor de 0.7, una relación moderada y esperable desde el punto de vista biológico, ya que hongos con sombreros más grandes tienden también a tener tallos más anchos para sostenerlos[@castrillon_mushroom_2023]. Las otras dos correlaciones, entre altura y ancho del tallo, y entre diámetro del sombrero y altura, son más débiles, alrededor de 0.6. Ninguna de las tres se acerca al umbral donde normalmente se empieza a hablar de colinealidad problemática, así que no hay necesidad de descartar ninguna variable numérica por redundancia antes de entrar al pipeline de preprocesamiento, las tres se mantienen en el conjunto final de predictores.
 
 ```{python}
 #| label: fig-corr-heatmap
@@ -607,13 +607,22 @@ tiempo_inferencia_l1 = time.time() - t0
 t0 = time.time()
 y_pred_l2 = grid_l2.best_estimator_.predict(X_test)
 tiempo_inferencia_l2 = time.time() - t0
+
+print("TIEMPOS DE INFERENCIA")
+print(f"Regresión Logística L1: {tiempo_inferencia_l1:.4f} segundos")
+print(f"Regresión Logística L2: {tiempo_inferencia_l2:.4f} segundos")
+print(f"   Diferencia: {tiempo_inferencia_l1 - tiempo_inferencia_l2:.4f} segundos")
 ```
 
-Si bien L1 y L2 empatan en capacidad predictiva y coinciden en las variables más importantes, el costo computacional rompe el empate de manera definitiva.
+Con los resultados obtenidos, el análisis del costo computacional favorece claramente a la Regresión Logística con penalización L2. Aunque ambos modelos presentan un desempeño predictivo equivalente y coinciden en las variables más relevantes, la diferencia aparece en la eficiencia durante la inferencia.
 
-El modelo L1, optimizado a través del solver liblinear, tomó 371.1 segundos en completar la malla de búsqueda. En contraste, el modelo L2, impulsado por el algoritmo lbfgs (altamente optimizado para funciones suaves y derivables como la penalización L2), completó la misma tarea en apenas 46.8 segundos; es decir, fue casi ocho veces más rápido. En cuanto al tiempo de inferencia sobre datos nuevos, ambos modelos son computacionalmente triviales, arrojando predicciones en menos de 0.1 segundos (0.095s para L1 y 0.088s para L2).
+En la evaluación sobre el conjunto de prueba, El modelo L1 generó las predicciones en `{python} tiempo_inferencia_l1:.4f` segundos, 
+mientras que el modelo L2 lo hizo en `{python} tiempo_inferencia_l2:.4f` segundos. 
+La diferencia fue de `{python} tiempo_inferencia_l1 - tiempo_inferencia_l2:.4f` segundos, lo que indica que L2 fue ligeramente más rápido al momento de predecir nuevos datos.
 
-En un escenario de producción real donde el modelo requiera ser reentrenado frecuentemente con nuevos datos, la Regresión Logística L2 se perfila como la opción superior frente a L1, entregando exactamente la misma precisión predictiva con una fracción del costo computacional en la fase de entrenamiento.
+No obstante, ambos tiempos son muy bajos en términos absolutos, por lo que la inferencia puede considerarse computacionalmente ligera para los dos enfoques. En aplicaciones de producción, esta diferencia probablemente no tendría un impacto relevante cuando se realizan pocas predicciones, aunque puede acumularse en escenarios de alto volumen.
+
+Por tanto, dado que L1 y L2 mantienen la misma capacidad predictiva, la Regresión Logística L2 se perfila como la alternativa más eficiente desde el punto de vista computacional, al ofrecer un menor tiempo de inferencia sin sacrificar precisión.
 
 
 **Matriz de confusión**
@@ -653,7 +662,139 @@ No obstante, la métrica que realmente dictamina la viabilidad de implementar es
 
 ### Random Forest {#sec-rf}
 
-*(Sección pendiente — Sheimy)*
+```{python}
+#| label: rf-gridsearch
+
+param_grid_rf = {
+    "clf__n_estimators": [100, 300],
+    "clf__max_depth": [15, None],
+    "clf__min_samples_leaf": [1, 5],
+}
+
+rf_pipe = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("clf", RandomForestClassifier(random_state=RANDOM_STATE, n_jobs=-1)),
+])
+
+grid_rf = GridSearchCV(rf_pipe, param_grid_rf, cv=cv_strategy, scoring="roc_auc", n_jobs=-1)
+
+t0 = time.time()
+grid_rf.fit(X_train, y_train_bin)
+tiempo_train_rf = time.time() - t0
+
+best_params_rf = grid_rf.best_params_
+best_cv_auc_rf = grid_rf.best_score_
+```
+
+**Optimización de hiperparámetros y desempeño predictivo**
+
+```{python}
+#| label: fig-rf-learning-curve
+#| fig-cap: "AUC-ROC promedio en validación cruzada en función de n_estimators (max_depth=None, min_samples_leaf=1)"
+
+n_estimators_grid = [10, 25, 50, 100, 200, 300]
+curve_rows = []
+for n in n_estimators_grid:
+    pipe_n = Pipeline(steps=[
+        ("preprocessor", preprocessor),
+        ("clf", RandomForestClassifier(n_estimators=n, max_depth=None, min_samples_leaf=1,
+                                        random_state=RANDOM_STATE, n_jobs=-1)),
+    ])
+    scores_n = cross_val_score(pipe_n, X_train, y_train_bin, cv=cv_strategy, scoring="roc_auc", n_jobs=-1)
+    curve_rows.append({"n_estimators": n, "auc_mean": scores_n.mean(), "auc_std": scores_n.std()})
+
+curve_df = pd.DataFrame(curve_rows)
+
+fig, ax = plt.subplots()
+ax.errorbar(curve_df["n_estimators"], curve_df["auc_mean"], yerr=curve_df["auc_std"],
+            marker="o", capsize=3, color="#2e7d32")
+ax.set_xlabel("n_estimators")
+ax.set_ylabel("AUC-ROC (CV)")
+ax.set_ylim(0.999999, 1.0000005)
+plt.tight_layout()
+plt.show()
+```
+
+A diferencia de la Regresión Logística, donde el ajuste de hiperparámetros por `GridSearchCV` mostró un empate técnico entre L1 y L2 con un AUC-ROC alrededor de 0.938, Random Forest alcanzó un AUC-ROC promedio en validación cruzada de prácticamente 1.0 con la combinación `n_estimators=100`, `max_depth=None` y `min_samples_leaf=1`. La curva de AUC-ROC frente a `n_estimators` (@fig-rf-learning-curve) confirma que este resultado no es un accidente de un único fold: con apenas 10 árboles el modelo ya alcanza un AUC promedio de 0.99999999 (desviación estándar de 1.7e-8 entre folds), y a partir de 25 árboles el AUC-ROC es exactamente 1.0 en los cinco folds, sin ninguna variabilidad. Esto indica que las fronteras de decisión no lineales que puede construir un ensamblado de árboles separan casi perfectamente las clases del dataset, algo que la frontera lineal de la regresión logística no podía lograr por su propia naturaleza, sin importar qué tan fuerte o débil fuera su regularización.
+
+**Interpretabilidad y peso de las variables**
+
+```{python}
+#| label: tbl-rf-importance
+#| tbl-cap: "Top 15 variables según importancia (Mean Decrease in Impurity) en el mejor Random Forest"
+
+feature_names_rf = grid_rf.best_estimator_.named_steps["preprocessor"].get_feature_names_out()
+importances_rf = grid_rf.best_estimator_.named_steps["clf"].feature_importances_
+
+imp_df = pd.DataFrame({"variable": feature_names_rf, "importancia": importances_rf})
+imp_df = imp_df.sort_values("importancia", ascending=False).head(15).reset_index(drop=True)
+
+(
+    GT(imp_df.round(4))
+    .cols_align(align="left", columns=["variable"])
+)
+```
+
+```{python}
+#| label: fig-rf-importance
+#| fig-cap: "Importancia (Mean Decrease in Impurity) de las 15 variables más relevantes para Random Forest"
+
+fig, ax = plt.subplots(figsize=(8, 6))
+ax.barh(imp_df["variable"][::-1], imp_df["importancia"][::-1], color="#3b6e8f")
+ax.set_xlabel("Importancia (MDI)")
+plt.tight_layout()
+plt.show()
+```
+
+A diferencia de la Regresión Logística, cuya interpretabilidad viene de coeficientes con signo y magnitud directamente ligados a una sola clase, Random Forest reparte la importancia de cada variable en función de cuánto reduce la impureza de los nodos en todo el bosque [@breiman_random_forests_2001], sin distinguir hacia qué clase empuja. Las tres variables numéricas del dataset, `stem-width`, `cap-diameter` y `stem-height`, encabezan el ranking de importancia, muy por encima de cualquier variable categórica individual, lo cual contrasta con la Regresión Logística L1, donde la variable dominante era una categórica (`veil-color_yellow`). Esto sugiere que Random Forest está explotando principalmente los umbrales y las interacciones no lineales entre las tres medidas físicas continuas del hongo, y usa las variables categóricas, como el color del tallo, el espaciado y la fijación de las láminas, para afinar los casos límite que las tres numéricas por sí solas no logran resolver.
+
+**Costo computacional**
+
+```{python}
+#| label: rf-inference-time
+
+t0 = time.time()
+y_pred_rf = grid_rf.best_estimator_.predict(X_test)
+tiempo_inferencia_rf = time.time() - t0
+
+y_proba_rf = grid_rf.best_estimator_.predict_proba(X_test)[:, 1]
+
+acc_rf = accuracy_score(y_test_bin, y_pred_rf)
+prec_rf = precision_score(y_test_bin, y_pred_rf)
+rec_rf = recall_score(y_test_bin, y_pred_rf)
+f1_rf = f1_score(y_test_bin, y_pred_rf)
+auc_rf = roc_auc_score(y_test_bin, y_proba_rf)
+
+print(f"Accuracy:  {acc_rf:.4f}")
+print(f"Precision: {prec_rf:.4f}")
+print(f"Recall:    {rec_rf:.4f}")
+print(f"F1-score:  {f1_rf:.4f}")
+print(f"AUC-ROC:   {auc_rf:.4f}")
+print(f"Tiempo entrenamiento (grid): {tiempo_train_rf:.2f} s")
+print(f"Tiempo inferencia: {tiempo_inferencia_rf:.4f} s")
+```
+
+El ajuste de hiperparámetros de Random Forest tomó 398.23 segundos en completar la malla de búsqueda. Este tiempo continúa siendo superior al requerido por la Regresión Logística L2, aunque comparable al de L1, lo cual es esperable debido a que Random Forest debe construir y evaluar múltiples árboles para cada combinación de hiperparámetros durante la validación cruzada, mientras que la regresión logística resuelve un único problema de optimización. En cuanto al tiempo de inferencia, el modelo realizó las predicciones sobre el conjunto de prueba en 0.1862 segundos, un valor ligeramente superior al observado para la Regresión Logística L2 (0.1455 s) y cercano al de L1 (0.1966 s). No obstante, estas diferencias son pequeñas en términos absolutos, por lo que los tres modelos presentan tiempos de respuesta adecuados para aplicaciones en producción donde la inferencia debe realizarse de forma eficiente.
+
+**Matriz de confusión**
+
+```{python}
+#| label: fig-rf-confusion-matrix
+#| fig-cap: "Matriz de confusión para Random Forest sobre el conjunto de prueba"
+
+cm_rf = confusion_matrix(y_test_bin, y_pred_rf)
+
+fig, ax = plt.subplots(figsize=(6, 5))
+disp_rf = ConfusionMatrixDisplay(confusion_matrix=cm_rf, display_labels=["Comestible", "Venenoso"])
+disp_rf.plot(ax=ax, cmap="Greens", values_format="d", colorbar=False)
+ax.set_title("Random Forest")
+plt.tight_layout()
+plt.show()
+```
+
+La sección anterior concluimos que, pese a un AUC-ROC alto, tanto L1 como L2 dejaban pasar cerca de 800 hongos venenosos como comestibles en el conjunto de prueba, el error más costoso posible en este problema. Random Forest resuelve por completo esa limitación: la matriz de confusión (@fig-rf-confusion-matrix) es perfectamente diagonal, con los 6778 hongos venenosos y los 5436 comestibles del conjunto de prueba clasificados correctamente, cero falsos negativos y cero falsos positivos. Esto se traduce en accuracy, precision, recall, F1-score y AUC-ROC iguales a 1.0 sobre datos que el modelo no vio durante el entrenamiento. La frontera de decisión no lineal que logra construir un ensamblado de árboles, combinando múltiples reglas de partición sobre las variables físicas del hongo, resulta lo suficientemente flexible para capturar por completo la estructura simulada del *Secondary Mushroom Dataset*, algo que la frontera lineal de la regresión logística no podía alcanzar sin importar su nivel de regularización. En un escenario de producción real, este resultado convertiría a Random Forest en el modelo recomendado frente a la Regresión Logística, siempre que el mayor costo de entrenamiento (712 segundos frente a menos de 400) sea aceptable dentro del proceso de reentrenamiento periódico.
+
+
 
 ### XGBoost {#sec-xgb}
 
