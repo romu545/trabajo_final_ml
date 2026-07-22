@@ -5,7 +5,7 @@ author:
   - name: "Mendoza-Ureche, Rafael"
     affiliation: "Universidad del Magdalena"
     email: "rmendozau@unimagdalena.edu.co"
-  - name: "Bustamante-Lozano, Sheimy"
+  - name: "Lozano-Bustamante, Sheimy"
     email: sheimylozanopb@unimagdalena.edu.co
     affiliation: "Universidad del Magdalena"
   - name: "Benavides-Jiménez, Camilo"
@@ -49,13 +49,13 @@ link-citations: true
 
 La elección de un modelo de clasificación supervisada rara vez tiene una respuesta única: cada familia de algoritmos parte de supuestos distintos sobre la relación entre las variables predictoras y la clase objetivo, y esos supuestos determinan tanto su desempeño como su interpretabilidad y su costo computacional. La regresión logística regularizada asume una frontera de decisión lineal en el espacio de los predictores y penaliza la complejidad del modelo mediante restricciones sobre sus coeficientes; los métodos de ensamblado basados en árboles, como Random Forest y XGBoost, en cambio, construyen fronteras de decisión no lineales combinando múltiples reglas de partición simples, sacrificando parte de la interpretabilidad directa a cambio de mayor flexibilidad. Comprender estas diferencias no es un ejercicio teórico aislado: es lo que permite, frente a un problema real, argumentar de forma defendible por qué se elige un modelo sobre otro.
 
-Con ese propósito, este trabajo compara cuatro modelos de clasificación —Regresión Logística con penalización L1, Regresión Logística con penalización L2, Random Forest y XGBoost— entrenados sobre un mismo conjunto de datos, bajo un pipeline de preprocesamiento idéntico y las mismas reglas de validación cruzada y partición de datos. Este diseño garantiza que las diferencias observadas en el desempeño de los modelos sean atribuibles a las propiedades de cada algoritmo, y no a inconsistencias metodológicas en la forma en que fueron entrenados o evaluados.
+Con ese propósito, este trabajo compara cuatro modelos de clasificación: Regresión Logística con penalización L1, Regresión Logística con penalización L2, Random Forest y XGBoost; todos entrenados sobre un mismo conjunto de datos, bajo un pipeline de preprocesamiento idéntico y las mismas reglas de validación cruzada y partición de datos. Este diseño garantiza que las diferencias observadas en el desempeño de los modelos sean atribuibles a las propiedades de cada algoritmo, y no a inconsistencias metodológicas en la forma en que fueron entrenados o evaluados.
 
 El objetivo de este trabajo es doble: por un lado, entrenar y ajustar correctamente los cuatro modelos mencionados sobre el *Secondary Mushroom Dataset*, documentando el proceso de selección de hiperparámetros y las decisiones de preprocesamiento tomadas; por otro, evaluar comparativamente su desempeño predictivo (accuracy, precision, recall, F1-score y AUC-ROC), su interpretabilidad (a través de la importancia de variables y la trayectoria de coeficientes) y su costo computacional (tiempos de entrenamiento e inferencia), para finalmente argumentar, con base en evidencia y no en intuición, cuál de estos modelos se recomendaría en un escenario de producción real.
 
 ## Descripción de los datos {#sec-dataset}
 
-El presente trabajo utiliza el *Secondary Mushroom Dataset*, disponible públicamente en el UCI Machine Learning Repository [@secondary_mushroom_2023]. Se trata de un conjunto de datos simulado a partir de reglas derivadas de las características físicas descritas para 173 especies de hongos, generado con el propósito de ofrecer un problema de clasificación binaria más grande y con mayor presencia de valores faltantes y variables ruidosas que su predecesor, el clásico *Mushroom Dataset* de 1987.
+El presente trabajo utiliza el *Secondary Mushroom Dataset*, disponible públicamente en el UCI Machine Learning Repository [@secondary_mushroom_2023]. Se trata de un conjunto de datos simulado a partir de reglas derivadas de las características físicas descritas para 173 especies de hongos.
 
 La variable objetivo (`class`) clasifica cada observación como comestible (*edible*) o venenosa (*poisonous*), lo que constituye un problema de clasificación binaria. El dataset contiene 61 069 observaciones y 20 variables predictoras, entre categóricas (por ejemplo, forma y color del sombrero, tipo de superficie del tallo, hábitat y estación) y numéricas (por ejemplo, diámetro del sombrero, altura y ancho del tallo), lo que lo hace apropiado para construir un pipeline de preprocesamiento que combine codificación de variables categóricas y estandarización de variables numéricas. Varias de las columnas categóricas presentan valores faltantes de forma nativa, lo cual será documentado y tratado explícitamente en la sección del pipeline común (@sec-pipeline).
 
