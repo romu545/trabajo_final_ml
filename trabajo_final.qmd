@@ -11,12 +11,14 @@ author:
   - name: "Benavides-Jiménez, Camilo"
     email: cbenavides@unimagdalena.edu.co
     affiliation: "Universidad del Magdalena"
-  - name: "Avendaño-Del Castillo, Fransisco"
+  - name: "Avendaño-Del Castillo, Francisco"
     email: franciscoavendanogc@unimagdalena.edu.co
     affiliation: "Universidad del Magdalena"
 date: today
 date-format: "D [de] MMMM [de] YYYY"
 lang: es-CO
+bibliography: references.bib
+csl: https://www.zotero.org/styles/apa  
 format:
   html:
     page-layout: full
@@ -36,13 +38,12 @@ format:
     fig-align: center
     embed-resources: true
     css: styles.css
+    link-citations: true  
 execute:
   echo: true
   warning: false
   message: false
 jupyter: python3
-bibliography: references.bib
-link-citations: true
 ---
 
 ## Introducción {#sec-intro}
@@ -340,7 +341,7 @@ En conjunto, este cruce sugiere que ninguna variable categórica por separado va
 
 ::: {layout-ncol="2"}
 
-La matriz de correlación entre las variables numéricas no muestra problemas serios de multicolinealidad. [{La correlación más alta se da entre el diámetro del sombrero y el ancho del tallo, con un valor de 0.7, una relación moderada y esperable desde el punto de vista biológico, ya que hongos con sombreros más grandes tienden también a tener tallos más anchos para sostenerlos[@castrillon_mushroom_2023]. Las otras dos correlaciones, entre altura y ancho del tallo, y entre diámetro del sombrero y altura, son más débiles, alrededor de 0.6. Ninguna de las tres se acerca al umbral donde normalmente se empieza a hablar de colinealidad problemática, así que no hay necesidad de descartar ninguna variable numérica por redundancia antes de entrar al pipeline de preprocesamiento, las tres se mantienen en el conjunto final de predictores.
+La matriz de correlación entre las variables numéricas no muestra problemas serios de multicolinealidad.La correlación más alta se da entre el diámetro del sombrero y el ancho del tallo, con un valor de 0.7, una relación moderada y esperable desde el punto de vista biológico, ya que hongos con sombreros más grandes tienden también a tener tallos más anchos para sostenerlos [@castrillon_mushroom_2023]. Las otras dos correlaciones, entre altura y ancho del tallo, y entre diámetro del sombrero y altura, son más débiles, alrededor de 0.6. Ninguna de las tres se acerca al umbral donde normalmente se empieza a hablar de colinealidad problemática, así que no hay necesidad de descartar ninguna variable numérica por redundancia antes de entrar al pipeline de preprocesamiento, las tres se mantienen en el conjunto final de predictores.
 
 ```{python}
 #| label: fig-corr-heatmap
@@ -607,11 +608,6 @@ tiempo_inferencia_l1 = time.time() - t0
 t0 = time.time()
 y_pred_l2 = grid_l2.best_estimator_.predict(X_test)
 tiempo_inferencia_l2 = time.time() - t0
-
-print("TIEMPOS DE INFERENCIA")
-print(f"Regresión Logística L1: {tiempo_inferencia_l1:.4f} segundos")
-print(f"Regresión Logística L2: {tiempo_inferencia_l2:.4f} segundos")
-print(f"   Diferencia: {tiempo_inferencia_l1 - tiempo_inferencia_l2:.4f} segundos")
 ```
 
 Con los resultados obtenidos, el análisis del costo computacional favorece claramente a la Regresión Logística con penalización L2. Aunque ambos modelos presentan un desempeño predictivo equivalente y coinciden en las variables más relevantes, la diferencia aparece en la eficiencia durante la inferencia.
@@ -715,7 +711,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-A diferencia de la Regresión Logística, donde el ajuste de hiperparámetros por `GridSearchCV` mostró un empate técnico entre L1 y L2 con un AUC-ROC alrededor de 0.938, Random Forest alcanzó un AUC-ROC promedio en validación cruzada de prácticamente 1.0 con la combinación `n_estimators=100`, `max_depth=None` y `min_samples_leaf=1`. La curva de AUC-ROC frente a `n_estimators` (@fig-rf-learning-curve) confirma que este resultado no es un accidente de un único fold: con apenas 10 árboles el modelo ya alcanza un AUC promedio de 0.99999999 (desviación estándar de 1.7e-8 entre folds), y a partir de 25 árboles el AUC-ROC es exactamente 1.0 en los cinco folds, sin ninguna variabilidad. Esto indica que las fronteras de decisión no lineales que puede construir un ensamblado de árboles separan casi perfectamente las clases del dataset, algo que la frontera lineal de la regresión logística no podía lograr por su propia naturaleza, sin importar qué tan fuerte o débil fuera su regularización.
+A diferencia de la Regresión Logística, donde el ajuste de hiperparámetros por `GridSearchCV` mostró un empate técnico entre L1 y L2 con un AUC-ROC alrededor de 0.938, Random Forest alcanzó un AUC-ROC promedio en validación cruzada de prácticamente 1.0 con la combinación `n_estimators=100`, `max_depth=None` y `min_samples_leaf=1`. La curva de AUC-ROC frente a `n_estimators` (@fig-rf-learning-curve) confirma que este resultado no es un accidente de un único fold: con apenas 10 árboles el modelo ya alcanza un AUC promedio de 0.9999 (desviación estándar de 1.7e-8 entre folds), y a partir de 25 árboles el AUC-ROC es exactamente 1.0 en los cinco folds, sin ninguna variabilidad. Esto indica que las fronteras de decisión no lineales que puede construir un ensamblado de árboles separan casi perfectamente las clases del dataset, algo que la frontera lineal de la regresión logística no podía lograr por su propia naturaleza, sin importar qué tan fuerte o débil fuera su regularización.
 
 **Interpretabilidad y peso de las variables**
 
@@ -764,17 +760,9 @@ prec_rf = precision_score(y_test_bin, y_pred_rf)
 rec_rf = recall_score(y_test_bin, y_pred_rf)
 f1_rf = f1_score(y_test_bin, y_pred_rf)
 auc_rf = roc_auc_score(y_test_bin, y_proba_rf)
-
-print(f"Accuracy:  {acc_rf:.4f}")
-print(f"Precision: {prec_rf:.4f}")
-print(f"Recall:    {rec_rf:.4f}")
-print(f"F1-score:  {f1_rf:.4f}")
-print(f"AUC-ROC:   {auc_rf:.4f}")
-print(f"Tiempo entrenamiento (grid): {tiempo_train_rf:.2f} s")
-print(f"Tiempo inferencia: {tiempo_inferencia_rf:.4f} s")
 ```
 
-El ajuste de hiperparámetros de Random Forest tomó 398.23 segundos en completar la malla de búsqueda. Este tiempo continúa siendo superior al requerido por la Regresión Logística L2, aunque comparable al de L1, lo cual es esperable debido a que Random Forest debe construir y evaluar múltiples árboles para cada combinación de hiperparámetros durante la validación cruzada, mientras que la regresión logística resuelve un único problema de optimización. En cuanto al tiempo de inferencia, el modelo realizó las predicciones sobre el conjunto de prueba en 0.1862 segundos, un valor ligeramente superior al observado para la Regresión Logística L2 (0.1455 s) y cercano al de L1 (0.1966 s). No obstante, estas diferencias son pequeñas en términos absolutos, por lo que los tres modelos presentan tiempos de respuesta adecuados para aplicaciones en producción donde la inferencia debe realizarse de forma eficiente.
+El ajuste de hiperparámetros de Random Forest tomó  `{python} f"{tiempo_train_rf/60:.4f}"` minutos en completar la malla de búsqueda. Este tiempo continúa siendo superior al requerido por la Regresión Logística L2, aunque comparable al de L1, lo cual es esperable debido a que Random Forest debe construir y evaluar múltiples árboles para cada combinación de hiperparámetros durante la validación cruzada, mientras que la regresión logística resuelve un único problema de optimización. En cuanto al tiempo de inferencia, el modelo realizó las predicciones sobre el conjunto de prueba en `{python} f"{tiempo_inferencia_rf:.4f}"` segundos, un valor ligeramente superior al observado para la Regresión Logística L2 (`{python} f"{tiempo_inferencia_l2:.4f}"` s) y cercano al de L1 (`{python} f"{tiempo_inferencia_l1:.4f}"` s). No obstante, estas diferencias son pequeñas en términos absolutos, por lo que los tres modelos presentan tiempos de respuesta adecuados para aplicaciones en producción donde la inferencia debe realizarse de forma eficiente.
 
 **Matriz de confusión**
 
@@ -787,7 +775,6 @@ cm_rf = confusion_matrix(y_test_bin, y_pred_rf)
 fig, ax = plt.subplots(figsize=(6, 5))
 disp_rf = ConfusionMatrixDisplay(confusion_matrix=cm_rf, display_labels=["Comestible", "Venenoso"])
 disp_rf.plot(ax=ax, cmap="Greens", values_format="d", colorbar=False)
-ax.set_title("Random Forest")
 plt.tight_layout()
 plt.show()
 ```
