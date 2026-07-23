@@ -612,9 +612,8 @@ tiempo_inferencia_l2 = time.time() - t0
 
 Con los resultados obtenidos, el análisis del costo computacional favorece claramente a la Regresión Logística con penalización L2. Aunque ambos modelos presentan un desempeño predictivo equivalente y coinciden en las variables más relevantes, la diferencia aparece en la eficiencia durante la inferencia.
 
-En la evaluación sobre el conjunto de prueba, El modelo L1 generó las predicciones en `{python} tiempo_inferencia_l1:.4f` segundos, 
-mientras que el modelo L2 lo hizo en `{python} tiempo_inferencia_l2:.4f` segundos. 
-La diferencia fue de `{python} tiempo_inferencia_l1 - tiempo_inferencia_l2:.4f` segundos, lo que indica que L2 fue ligeramente más rápido al momento de predecir nuevos datos.
+En la evaluación sobre el conjunto de prueba, El modelo L1 generó las predicciones en `{python} f"{tiempo_inferencia_l1:.4f}"` segundos, mientras que el modelo L2 lo hizo en `{python} f"{tiempo_inferencia_l2:.4f}"` segundos. 
+La diferencia fue de `{python} f"{tiempo_inferencia_l1 - tiempo_inferencia_l2:.4f}"` segundos, lo que indica que L2 fue ligeramente más rápido al momento de predecir nuevos datos.
 
 No obstante, ambos tiempos son muy bajos en términos absolutos, por lo que la inferencia puede considerarse computacionalmente ligera para los dos enfoques. En aplicaciones de producción, esta diferencia probablemente no tendría un impacto relevante cuando se realizan pocas predicciones, aunque puede acumularse en escenarios de alto volumen.
 
@@ -789,10 +788,10 @@ La sección anterior concluimos que, pese a un AUC-ROC alto, tanto L1 como L2 de
 
 ## Métricas y comparación final {#sec-comparacion}
 
-*(Sección pendiente)*
+*(Sección pendiente - Frannsisco)*
 
 ## Conclusiones {#sec-conclusiones}
 
-*(Sección pendiente)*
+*(Sección pendiente - Frannsisco)*
 
-## Referencias {.unnumbered}
+## Referencias {#sec-referencia}
