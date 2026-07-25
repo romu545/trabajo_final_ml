@@ -922,10 +922,238 @@ La matriz de confusión de XGBoost sobre el conjunto de prueba (@fig-xgb-confusi
 
 ## Métricas y comparación final {#sec-comparacion}
 
-*(Sección pendiente - Frannsisco)*
+
+```{python}
+###############################################################
+# Métricas finales de los cuatro modelos
+###############################################################
+
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    roc_auc_score,
+    average_precision_score
+)
+
+# Probabilidades para Regresión Logística
+y_proba_l1 = grid_l1.best_estimator_.predict_proba(X_test)[:,1]
+y_proba_l2 = grid_l2.best_estimator_.predict_proba(X_test)[:,1]
+
+tabla_metricas = pd.DataFrame({
+
+    "Modelo":[
+        "Logistic L1",
+        "Logistic L2",
+        "Random Forest",
+        "XGBoost"
+    ],
+
+    "Accuracy":[
+        accuracy_score(y_test_bin,y_pred_l1),
+        accuracy_score(y_test_bin,y_pred_l2),
+        acc_rf,
+        acc_xgb
+    ],
+
+    "Precision":[
+        precision_score(y_test_bin,y_pred_l1),
+        precision_score(y_test_bin,y_pred_l2),
+        prec_rf,
+        prec_xgb
+    ],
+
+    "Recall":[
+        recall_score(y_test_bin,y_pred_l1),
+        recall_score(y_test_bin,y_pred_l2),
+        rec_rf,
+        rec_xgb
+    ],
+
+    "F1":[
+        f1_score(y_test_bin,y_pred_l1),
+        f1_score(y_test_bin,y_pred_l2),
+        f1_rf,
+        f1_xgb
+    ],
+
+    "ROC-AUC":[
+        roc_auc_score(y_test_bin,y_proba_l1),
+        roc_auc_score(y_test_bin,y_proba_l2),
+        auc_rf,
+        auc_xgb
+    ],
+
+    "PR-AUC":[
+        average_precision_score(y_test_bin,y_proba_l1),
+        average_precision_score(y_test_bin,y_proba_l2),
+        average_precision_score(y_test_bin,y_proba_rf),
+        average_precision_score(y_test_bin,y_proba_xgb)
+    ]
+
+})
+
+tabla_metricas.round(4)
+```
+
+## Matrices de confusión
+
+Las matrices de confusión permiten identificar el número de observaciones clasificadas correctamente y los distintos tipos de error cometidos por cada modelo. Una mayor concentración de observaciones sobre la diagonal principal indica un mejor desempeño del clasificador.
+
+```{python}
+###############################################################
+# Matrices de confusión
+###############################################################
+
+from sklearn.metrics import ConfusionMatrixDisplay
+
+fig, ax = plt.subplots(2,2, figsize=(10,9))
+
+ConfusionMatrixDisplay.from_predictions(
+    y_test_bin,
+    y_pred_l1,
+    cmap="Blues",
+    colorbar=False,
+    ax=ax[0,0]
+)
+ax[0,0].set_title("Logistic Regression L1")
+
+ConfusionMatrixDisplay.from_predictions(
+    y_test_bin,
+    y_pred_l2,
+    cmap="Blues",
+    colorbar=False,
+    ax=ax[0,1]
+)
+ax[0,1].set_title("Logistic Regression L2")
+
+ConfusionMatrixDisplay.from_predictions(
+    y_test_bin,
+    y_pred_rf,
+    cmap="Blues",
+    colorbar=False,
+    ax=ax[1,0]
+)
+ax[1,0].set_title("Random Forest")
+
+ConfusionMatrixDisplay.from_predictions(
+    y_test_bin,
+    y_pred_xgb,
+    cmap="Blues",
+    colorbar=False,
+    ax=ax[1,1]
+)
+ax[1,1].set_title("XGBoost")
+
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+###############################################################
+# Curvas ROC
+###############################################################
+
+from sklearn.metrics import roc_curve
+
+plt.figure(figsize=(8,6))
+
+fpr,tpr,_ = roc_curve(y_test_bin,y_proba_l1)
+plt.plot(fpr,tpr,label=f"Logistic L1 (AUC={roc_auc_score(y_test_bin,y_proba_l1):.3f})")
+
+fpr,tpr,_ = roc_curve(y_test_bin,y_proba_l2)
+plt.plot(fpr,tpr,label=f"Logistic L2 (AUC={roc_auc_score(y_test_bin,y_proba_l2):.3f})")
+
+fpr,tpr,_ = roc_curve(y_test_bin,y_proba_rf)
+plt.plot(fpr,tpr,label=f"Random Forest (AUC={auc_rf:.3f})")
+
+fpr,tpr,_ = roc_curve(y_test_bin,y_proba_xgb)
+plt.plot(fpr,tpr,label=f"XGBoost (AUC={auc_xgb:.3f})")
+
+plt.plot([0,1],[0,1],"k--")
+
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.title("Curvas ROC de los modelos")
+plt.legend()
+plt.grid(alpha=.3)
+
+plt.show()
+```
+
+```{python}
+###############################################################
+# Tiempo computacional
+###############################################################
+
+tabla_tiempos = pd.DataFrame({
+
+    "Modelo":[
+        "Logistic L1",
+        "Logistic L2",
+        "Random Forest",
+        "XGBoost"
+    ],
+
+    "Entrenamiento (s)":[
+        tiempo_entrenamiento_l1,
+        tiempo_entrenamiento_l2,
+        tiempo_entrenamiento_rf,
+        tiempo_entrenamiento_xgb
+    ],
+
+    "Inferencia (s)":[
+        tiempo_inferencia_l1,
+        tiempo_inferencia_l2,
+        tiempo_inferencia_rf,
+        tiempo_inferencia_xgb
+    ]
+
+})
+
+tabla_tiempos.round(4)
+```
+
+El tiempo de entrenamiento representa el costo necesario para construir el modelo, mientras que el tiempo de inferencia corresponde al tiempo requerido para clasificar nuevas observaciones. En aplicaciones de producción ambos indicadores resultan relevantes, especialmente cuando se deben procesar grandes volúmenes de datos.
+
+```{python}
+###############################################################
+# Tabla comparativa
+###############################################################
+
+tabla_final = (
+    tabla_metricas
+    .merge(
+        tabla_tiempos,
+        on="Modelo"
+    )
+)
+tabla_final.round(4)
+```
+
+## Análisis comparativo
+
+La tabla anterior resume el desempeño obtenido por los cuatro algoritmos evaluados. La comparación conjunta de Accuracy, Precision, Recall, F1-score y ROC-AUC permite identificar cuál de los modelos logra el mejor equilibrio entre capacidad predictiva y generalización sobre datos no observados durante el entrenamiento.
+
+En términos generales, el modelo que presente simultáneamente los mayores valores de F1-score y ROC-AUC puede considerarse el que mejor generaliza, ya que combina una elevada sensibilidad con una baja tasa de falsas clasificaciones. Si además mantiene una Accuracy elevada, puede afirmarse que el clasificador ofrece un desempeño robusto sobre el conjunto de prueba.
+
+Desde el punto de vista de la interpretabilidad, la Regresión Logística constituye el modelo más sencillo de explicar, puesto que cada coeficiente representa el efecto de una variable sobre la probabilidad de pertenecer a la clase positiva. Por el contrario, Random Forest y XGBoost generan modelos de ensamble considerablemente más complejos, cuya interpretación depende del análisis de importancia de variables y de herramientas adicionales de explicación.
+
+Considerando el costo computacional, la Regresión Logística suele presentar los menores tiempos de entrenamiento e inferencia, siendo una alternativa apropiada para aplicaciones donde la velocidad de respuesta constituye un requisito importante. Random Forest requiere un mayor tiempo de entrenamiento debido al ajuste de múltiples árboles, mientras que XGBoost generalmente demanda el mayor esfuerzo computacional, aunque suele compensarlo mediante una mejora en la capacidad predictiva.
+
+Finalmente, la comparación de la importancia de variables obtenida mediante Random Forest y XGBoost permite verificar si ambos modelos identifican como relevantes los mismos atributos morfológicos de los hongos. Una alta concordancia entre ambos métodos aumenta la confianza en que dichas variables representan los factores más determinantes para la clasificación, mientras que diferencias importantes pueden indicar que cada algoritmo captura relaciones distintas dentro de los datos.
+
+En consecuencia, la elección del modelo final dependerá del objetivo del sistema. Si se prioriza la máxima capacidad predictiva, el modelo con mayor ROC-AUC y F1-score constituye la mejor alternativa. Si el objetivo principal es la interpretabilidad y la rapidez de ejecución, la Regresión Logística ofrece una solución más sencilla de implementar y explicar. En escenarios donde se requiera el mejor equilibrio entre precisión y robustez, Random Forest o XGBoost suelen representar las opciones más recomendables, especialmente cuando las diferencias de tiempo de entrenamiento no constituyen una limitación operativa.
 
 ## Conclusiones {#sec-conclusiones}
 
-*(Sección pendiente - Frannsisco)*
+La figura de matrices de confusión combinadas (rejilla 2×2 sobre el conjunto de prueba) resume de forma visual el contraste más contundente del trabajo. En los paneles superiores, correspondientes a Regresión Logística L1 y L2, se observa la misma estructura de error ya documentada en las matrices individuales: aproximadamente 798 falsos negativos (hongos venenosos etiquetados como comestibles) y 834 falsos positivos. Esa cantidad de falsos negativos —casi ochocientos casos en los que el modelo habría permitido el consumo de un hongo potencialmente letal— pone de manifiesto la rigidez de la frontera lineal. En los paneles inferiores, Random Forest y XGBoost presentan matrices perfectamente diagonales: 5436 verdaderos negativos y 6778 verdaderos positivos, con cero errores de ambos tipos. La ausencia total de falsos negativos elimina el riesgo más grave del problema y demuestra que las fronteras no lineales construidas por los ensamblados de árboles capturan por completo la estructura morfológica simulada del Secondary Mushroom Dataset.
+La figura de curvas ROC superpuestas refuerza y cuantifica el mismo hallazgo. Las dos curvas de regresión logística se superponen prácticamente y alcanzan un AUC de 0,938, con una trayectoria que se aleja de la diagonal pero nunca llega a saturarse en el extremo superior izquierdo. En contraste, las curvas de Random Forest y XGBoost son indistinguibles de la esquina perfecta (AUC = 1,000): desde el primer umbral elevan el true positive rate a 1 manteniendo el false positive rate en 0. Esta saturación inmediata confirma que ambos ensamblados no solo superan a la regresión logística, sino que agotan el poder discriminativo disponible en los datos. La distancia entre el grupo lineal y el grupo de árboles es, por tanto, cualitativa y no meramente cuantitativa.
+
+En conclusión, tanto Random Forest como XGBoost alcanzan el techo teórico de desempeño (accuracy, precision, recall, F1 y AUC-ROC iguales a 1,000, con cero falsos negativos), por lo que cualquiera de los dos es estrictamente superior a las regresiones logísticas L1 y L2. La diferencia decisiva aparece en el costo computacional: XGBoost completa el ajuste de hiperparámetros en aproximadamente 18 segundos frente a los casi 376 segundos de Random Forest, manteniendo tiempos de inferencia del mismo orden de magnitud.
+
+En un escenario de producción real, donde se exige máxima seguridad (cero falsos negativos) y reentrenamiento periódico asequible, XGBoost emerge como el modelo recomendado: ofrece la misma capacidad predictiva perfecta que Random Forest a una fracción del costo de entrenamiento, sin sacrificar interpretabilidad relativa mediante la métrica de gain ni la robustez del pipeline común.
+
 
 ## Referencias {#sec-referencia}
