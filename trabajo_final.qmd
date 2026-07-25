@@ -69,6 +69,10 @@ Antes de cargar los datos se importan las librerías que se usarán a lo largo d
 ```{python}
 #| label: import-libs
 
+def warn(*args, **kwargs):
+    pass
+import warnings
+warnings.warn = warn
 # Manejo de datos
 import pandas as pd
 import numpy as np
@@ -100,7 +104,7 @@ from xgboost import XGBClassifier
 # Métricas de evaluación
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
-    roc_auc_score, roc_curve, confusion_matrix, ConfusionMatrixDisplay
+    roc_auc_score, average_precision_score, roc_curve, confusion_matrix, ConfusionMatrixDisplay
 )
 
 # Reproducibilidad y tiempos de entrenamiento/inferencia
@@ -608,6 +612,24 @@ tiempo_inferencia_l1 = time.time() - t0
 t0 = time.time()
 y_pred_l2 = grid_l2.best_estimator_.predict(X_test)
 tiempo_inferencia_l2 = time.time() - t0
+
+# Probabilidades y métricas finales de L1 y L2, calculadas una única vez
+# aquí y reutilizadas en la comparación final
+
+y_proba_l1 = grid_l1.best_estimator_.predict_proba(X_test)[:, 1]
+y_proba_l2 = grid_l2.best_estimator_.predict_proba(X_test)[:, 1]
+
+acc_l1 = accuracy_score(y_test_bin, y_pred_l1)
+prec_l1 = precision_score(y_test_bin, y_pred_l1)
+rec_l1 = recall_score(y_test_bin, y_pred_l1)
+f1_l1 = f1_score(y_test_bin, y_pred_l1)
+auc_l1 = roc_auc_score(y_test_bin, y_proba_l1)
+
+acc_l2 = accuracy_score(y_test_bin, y_pred_l2)
+prec_l2 = precision_score(y_test_bin, y_pred_l2)
+rec_l2 = recall_score(y_test_bin, y_pred_l2)
+f1_l2 = f1_score(y_test_bin, y_pred_l2)
+auc_l2 = roc_auc_score(y_test_bin, y_proba_l2)
 ```
 
 Con los resultados obtenidos, el análisis del costo computacional favorece claramente a la Regresión Logística con penalización L2. Aunque ambos modelos presentan un desempeño predictivo equivalente y coinciden en las variables más relevantes, la diferencia aparece en la eficiencia durante la inferencia.
@@ -924,22 +946,16 @@ La matriz de confusión de XGBoost sobre el conjunto de prueba (@fig-xgb-confusi
 
 
 ```{python}
+#| label: tbl-metricas
+#| tbl-cap: "Métricas de desempeño de los cuatro modelos sobre el conjunto de prueba"
+
 ###############################################################
 # Métricas finales de los cuatro modelos
 ###############################################################
 
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    roc_auc_score,
-    average_precision_score
-)
-
-# Probabilidades para Regresión Logística
-y_proba_l1 = grid_l1.best_estimator_.predict_proba(X_test)[:,1]
-y_proba_l2 = grid_l2.best_estimator_.predict_proba(X_test)[:,1]
+# Las métricas y probabilidades ya fueron calculadas en la sección de cada
+# modelo; aquí solo se consolidan en una única tabla comparativa. El PR-AUC
+# es la única métrica nueva y se obtiene de las probabilidades ya almacenadas.
 
 tabla_metricas = pd.DataFrame({
 
@@ -950,40 +966,15 @@ tabla_metricas = pd.DataFrame({
         "XGBoost"
     ],
 
-    "Accuracy":[
-        accuracy_score(y_test_bin,y_pred_l1),
-        accuracy_score(y_test_bin,y_pred_l2),
-        acc_rf,
-        acc_xgb
-    ],
+    "Accuracy":[acc_l1, acc_l2, acc_rf, acc_xgb],
 
-    "Precision":[
-        precision_score(y_test_bin,y_pred_l1),
-        precision_score(y_test_bin,y_pred_l2),
-        prec_rf,
-        prec_xgb
-    ],
+    "Precision":[prec_l1, prec_l2, prec_rf, prec_xgb],
 
-    "Recall":[
-        recall_score(y_test_bin,y_pred_l1),
-        recall_score(y_test_bin,y_pred_l2),
-        rec_rf,
-        rec_xgb
-    ],
+    "Recall":[rec_l1, rec_l2, rec_rf, rec_xgb],
 
-    "F1":[
-        f1_score(y_test_bin,y_pred_l1),
-        f1_score(y_test_bin,y_pred_l2),
-        f1_rf,
-        f1_xgb
-    ],
+    "F1":[f1_l1, f1_l2, f1_rf, f1_xgb],
 
-    "ROC-AUC":[
-        roc_auc_score(y_test_bin,y_proba_l1),
-        roc_auc_score(y_test_bin,y_proba_l2),
-        auc_rf,
-        auc_xgb
-    ],
+    "ROC-AUC":[auc_l1, auc_l2, auc_rf, auc_xgb],
 
     "PR-AUC":[
         average_precision_score(y_test_bin,y_proba_l1),
@@ -994,7 +985,10 @@ tabla_metricas = pd.DataFrame({
 
 })
 
-tabla_metricas.round(4)
+(
+    GT(tabla_metricas.round(4))
+    .cols_align(align="left", columns=["Modelo"])
+)
 ```
 
 ## Matrices de confusión
@@ -1002,47 +996,37 @@ tabla_metricas.round(4)
 Las matrices de confusión permiten identificar el número de observaciones clasificadas correctamente y los distintos tipos de error cometidos por cada modelo. Una mayor concentración de observaciones sobre la diagonal principal indica un mejor desempeño del clasificador.
 
 ```{python}
+#| label: fig-matrices-modelos
+#| fig-cap: "Matrices de confusión de los cuatro modelos sobre el conjunto de prueba"
+
 ###############################################################
 # Matrices de confusión
 ###############################################################
 
-from sklearn.metrics import ConfusionMatrixDisplay
+# Se reutilizan las matrices (cm_l1, cm_l2, cm_rf, cm_xgb) ya calculadas
+# en la sección de cada modelo, sin volver a predecir ni recalcular.
 
 fig, ax = plt.subplots(2,2, figsize=(10,9))
 
-ConfusionMatrixDisplay.from_predictions(
-    y_test_bin,
-    y_pred_l1,
-    cmap="Blues",
-    colorbar=False,
-    ax=ax[0,0]
+etiquetas = ["Comestible", "Venenoso"]
+
+ConfusionMatrixDisplay(confusion_matrix=cm_l1, display_labels=etiquetas).plot(
+    ax=ax[0,0], cmap="Blues", values_format="d", colorbar=False
 )
 ax[0,0].set_title("Logistic Regression L1")
 
-ConfusionMatrixDisplay.from_predictions(
-    y_test_bin,
-    y_pred_l2,
-    cmap="Blues",
-    colorbar=False,
-    ax=ax[0,1]
+ConfusionMatrixDisplay(confusion_matrix=cm_l2, display_labels=etiquetas).plot(
+    ax=ax[0,1], cmap="Blues", values_format="d", colorbar=False
 )
 ax[0,1].set_title("Logistic Regression L2")
 
-ConfusionMatrixDisplay.from_predictions(
-    y_test_bin,
-    y_pred_rf,
-    cmap="Blues",
-    colorbar=False,
-    ax=ax[1,0]
+ConfusionMatrixDisplay(confusion_matrix=cm_rf, display_labels=etiquetas).plot(
+    ax=ax[1,0], cmap="Blues", values_format="d", colorbar=False
 )
 ax[1,0].set_title("Random Forest")
 
-ConfusionMatrixDisplay.from_predictions(
-    y_test_bin,
-    y_pred_xgb,
-    cmap="Blues",
-    colorbar=False,
-    ax=ax[1,1]
+ConfusionMatrixDisplay(confusion_matrix=cm_xgb, display_labels=etiquetas).plot(
+    ax=ax[1,1], cmap="Blues", values_format="d", colorbar=False
 )
 ax[1,1].set_title("XGBoost")
 
@@ -1051,19 +1035,23 @@ plt.show()
 ```
 
 ```{python}
+#| label: fig-roc-modelos
+#| fig-cap: "Curvas ROC de los cuatro modelos sobre el conjunto de prueba"
+
 ###############################################################
 # Curvas ROC
 ###############################################################
 
-from sklearn.metrics import roc_curve
+# Se reutilizan las probabilidades y los AUC ya calculados en la sección
+# de cada modelo; aquí solo se trazan las curvas para compararlas.
 
 plt.figure(figsize=(8,6))
 
 fpr,tpr,_ = roc_curve(y_test_bin,y_proba_l1)
-plt.plot(fpr,tpr,label=f"Logistic L1 (AUC={roc_auc_score(y_test_bin,y_proba_l1):.3f})")
+plt.plot(fpr,tpr,label=f"Logistic L1 (AUC={auc_l1:.3f})")
 
 fpr,tpr,_ = roc_curve(y_test_bin,y_proba_l2)
-plt.plot(fpr,tpr,label=f"Logistic L2 (AUC={roc_auc_score(y_test_bin,y_proba_l2):.3f})")
+plt.plot(fpr,tpr,label=f"Logistic L2 (AUC={auc_l2:.3f})")
 
 fpr,tpr,_ = roc_curve(y_test_bin,y_proba_rf)
 plt.plot(fpr,tpr,label=f"Random Forest (AUC={auc_rf:.3f})")
@@ -1075,7 +1063,6 @@ plt.plot([0,1],[0,1],"k--")
 
 plt.xlabel("False Positive Rate")
 plt.ylabel("True Positive Rate")
-plt.title("Curvas ROC de los modelos")
 plt.legend()
 plt.grid(alpha=.3)
 
@@ -1083,9 +1070,15 @@ plt.show()
 ```
 
 ```{python}
+#| label: tbl-tiempos
+#| tbl-cap: "Tiempos de entrenamiento e inferencia de los cuatro modelos"
+
 ###############################################################
 # Tiempo computacional
 ###############################################################
+
+# Los tiempos ya fueron medidos en la sección de cada modelo;
+# aquí solo se consolidan en una tabla.
 
 tabla_tiempos = pd.DataFrame({
 
@@ -1097,10 +1090,10 @@ tabla_tiempos = pd.DataFrame({
     ],
 
     "Entrenamiento (s)":[
-        tiempo_entrenamiento_l1,
-        tiempo_entrenamiento_l2,
-        tiempo_entrenamiento_rf,
-        tiempo_entrenamiento_xgb
+        tiempo_train_l1,
+        tiempo_train_l2,
+        tiempo_train_rf,
+        tiempo_train_xgb
     ],
 
     "Inferencia (s)":[
@@ -1112,12 +1105,18 @@ tabla_tiempos = pd.DataFrame({
 
 })
 
-tabla_tiempos.round(4)
+(
+    GT(tabla_tiempos.round(4))
+    .cols_align(align="left", columns=["Modelo"])
+)
 ```
 
 El tiempo de entrenamiento representa el costo necesario para construir el modelo, mientras que el tiempo de inferencia corresponde al tiempo requerido para clasificar nuevas observaciones. En aplicaciones de producción ambos indicadores resultan relevantes, especialmente cuando se deben procesar grandes volúmenes de datos.
 
 ```{python}
+#| label: tbl-comparativa
+#| tbl-cap: "Tabla comparativa de desempeño y costo computacional de los cuatro modelos"
+
 ###############################################################
 # Tabla comparativa
 ###############################################################
@@ -1129,7 +1128,11 @@ tabla_final = (
         on="Modelo"
     )
 )
-tabla_final.round(4)
+
+(
+    GT(tabla_final.round(4))
+    .cols_align(align="left", columns=["Modelo"])
+)
 ```
 
 ## Análisis comparativo
@@ -1148,8 +1151,8 @@ En consecuencia, la elección del modelo final dependerá del objetivo del siste
 
 ## Conclusiones {#sec-conclusiones}
 
-La figura de matrices de confusión combinadas (rejilla 2×2 sobre el conjunto de prueba) resume de forma visual el contraste más contundente del trabajo. En los paneles superiores, correspondientes a Regresión Logística L1 y L2, se observa la misma estructura de error ya documentada en las matrices individuales: aproximadamente 798 falsos negativos (hongos venenosos etiquetados como comestibles) y 834 falsos positivos. Esa cantidad de falsos negativos —casi ochocientos casos en los que el modelo habría permitido el consumo de un hongo potencialmente letal— pone de manifiesto la rigidez de la frontera lineal. En los paneles inferiores, Random Forest y XGBoost presentan matrices perfectamente diagonales: 5436 verdaderos negativos y 6778 verdaderos positivos, con cero errores de ambos tipos. La ausencia total de falsos negativos elimina el riesgo más grave del problema y demuestra que las fronteras no lineales construidas por los ensamblados de árboles capturan por completo la estructura morfológica simulada del Secondary Mushroom Dataset.
-La figura de curvas ROC superpuestas refuerza y cuantifica el mismo hallazgo. Las dos curvas de regresión logística se superponen prácticamente y alcanzan un AUC de 0,938, con una trayectoria que se aleja de la diagonal pero nunca llega a saturarse en el extremo superior izquierdo. En contraste, las curvas de Random Forest y XGBoost son indistinguibles de la esquina perfecta (AUC = 1,000): desde el primer umbral elevan el true positive rate a 1 manteniendo el false positive rate en 0. Esta saturación inmediata confirma que ambos ensamblados no solo superan a la regresión logística, sino que agotan el poder discriminativo disponible en los datos. La distancia entre el grupo lineal y el grupo de árboles es, por tanto, cualitativa y no meramente cuantitativa.
+La figura de matrices de confusión combinadas (@fig-matrices-modelos) resume de forma visual el contraste más contundente del trabajo. En los paneles superiores, correspondientes a Regresión Logística L1 y L2, se observa la misma estructura de error ya documentada en las matrices individuales: aproximadamente 798 falsos negativos (hongos venenosos etiquetados como comestibles) y 834 falsos positivos. Esa cantidad de falsos negativos —casi ochocientos casos en los que el modelo habría permitido el consumo de un hongo potencialmente letal— pone de manifiesto la rigidez de la frontera lineal. En los paneles inferiores, Random Forest y XGBoost presentan matrices perfectamente diagonales: 5436 verdaderos negativos y 6778 verdaderos positivos, con cero errores de ambos tipos. La ausencia total de falsos negativos elimina el riesgo más grave del problema y demuestra que las fronteras no lineales construidas por los ensamblados de árboles capturan por completo la estructura morfológica simulada del Secondary Mushroom Dataset.
+La figura de curvas ROC superpuestas (@fig-roc-modelos) refuerza y cuantifica el mismo hallazgo. Las dos curvas de regresión logística se superponen prácticamente y alcanzan un AUC de 0,938, con una trayectoria que se aleja de la diagonal pero nunca llega a saturarse en el extremo superior izquierdo. En contraste, las curvas de Random Forest y XGBoost son indistinguibles de la esquina perfecta (AUC = 1,000): desde el primer umbral elevan el true positive rate a 1 manteniendo el false positive rate en 0. Esta saturación inmediata confirma que ambos ensamblados no solo superan a la regresión logística, sino que agotan el poder discriminativo disponible en los datos. La distancia entre el grupo lineal y el grupo de árboles es, por tanto, cualitativa y no meramente cuantitativa.
 
 En conclusión, tanto Random Forest como XGBoost alcanzan el techo teórico de desempeño (accuracy, precision, recall, F1 y AUC-ROC iguales a 1,000, con cero falsos negativos), por lo que cualquiera de los dos es estrictamente superior a las regresiones logísticas L1 y L2. La diferencia decisiva aparece en el costo computacional: XGBoost completa el ajuste de hiperparámetros en aproximadamente 18 segundos frente a los casi 376 segundos de Random Forest, manteniendo tiempos de inferencia del mismo orden de magnitud.
 
