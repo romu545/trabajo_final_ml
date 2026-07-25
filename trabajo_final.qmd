@@ -69,6 +69,10 @@ Antes de cargar los datos se importan las librerías que se usarán a lo largo d
 ```{python}
 #| label: import-libs
 
+def warn(*args, **kwargs):
+    pass
+import warnings
+warnings.warn = warn
 # Manejo de datos
 import pandas as pd
 import numpy as np
@@ -1086,6 +1090,11 @@ plt.show()
 ###############################################################
 # Tiempo computacional
 ###############################################################
+
+tiempo_entrenamiento_l1 = tiempo_train_l1
+tiempo_entrenamiento_l2 = tiempo_train_l2
+tiempo_entrenamiento_rf = tiempo_train_rf
+tiempo_entrenamiento_xgb = tiempo_train_xgb
 
 tabla_tiempos = pd.DataFrame({
 
