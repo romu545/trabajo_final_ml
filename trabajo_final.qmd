@@ -38,7 +38,7 @@ format:
     fig-align: center
     embed-resources: true
     css: styles.css
-    link-citations: true  
+    link-citations: true
 execute:
   echo: true
   warning: false
@@ -949,14 +949,6 @@ La matriz de confusión de XGBoost sobre el conjunto de prueba (@fig-xgb-confusi
 #| label: tbl-metricas
 #| tbl-cap: "Métricas de desempeño de los cuatro modelos sobre el conjunto de prueba"
 
-###############################################################
-# Métricas finales de los cuatro modelos
-###############################################################
-
-# Las métricas y probabilidades ya fueron calculadas en la sección de cada
-# modelo; aquí solo se consolidan en una única tabla comparativa. El PR-AUC
-# es la única métrica nueva y se obtiene de las probabilidades ya almacenadas.
-
 tabla_metricas = pd.DataFrame({
 
     "Modelo":[
@@ -999,13 +991,6 @@ Las matrices de confusión permiten identificar el número de observaciones clas
 #| label: fig-matrices-modelos
 #| fig-cap: "Matrices de confusión de los cuatro modelos sobre el conjunto de prueba"
 
-###############################################################
-# Matrices de confusión
-###############################################################
-
-# Se reutilizan las matrices (cm_l1, cm_l2, cm_rf, cm_xgb) ya calculadas
-# en la sección de cada modelo, sin volver a predecir ni recalcular.
-
 fig, ax = plt.subplots(2,2, figsize=(10,9))
 
 etiquetas = ["Comestible", "Venenoso"]
@@ -1038,13 +1023,6 @@ plt.show()
 #| label: fig-roc-modelos
 #| fig-cap: "Curvas ROC de los cuatro modelos sobre el conjunto de prueba"
 
-###############################################################
-# Curvas ROC
-###############################################################
-
-# Se reutilizan las probabilidades y los AUC ya calculados en la sección
-# de cada modelo; aquí solo se trazan las curvas para compararlas.
-
 plt.figure(figsize=(8,6))
 
 fpr,tpr,_ = roc_curve(y_test_bin,y_proba_l1)
@@ -1072,13 +1050,6 @@ plt.show()
 ```{python}
 #| label: tbl-tiempos
 #| tbl-cap: "Tiempos de entrenamiento e inferencia de los cuatro modelos"
-
-###############################################################
-# Tiempo computacional
-###############################################################
-
-# Los tiempos ya fueron medidos en la sección de cada modelo;
-# aquí solo se consolidan en una tabla.
 
 tabla_tiempos = pd.DataFrame({
 
@@ -1116,10 +1087,6 @@ El tiempo de entrenamiento representa el costo necesario para construir el model
 ```{python}
 #| label: tbl-comparativa
 #| tbl-cap: "Tabla comparativa de desempeño y costo computacional de los cuatro modelos"
-
-###############################################################
-# Tabla comparativa
-###############################################################
 
 tabla_final = (
     tabla_metricas
